@@ -55,6 +55,36 @@ terminar; idealmente con un helper común en `tests/helpers/`. Es lo que ya hace
 `tests/services/history-cron.test.js` (commit `ed8941a`). No cambia código de producción:
 el servicio real escucha en el puerto 3030 fijo.
 
+**Más evidencia: 25-12 (2026-10-28).**
+
+- **Qué pasó.** La comparación de cierre de la compuerta final (19:10:08Z, árbol `c8d5be0`)
+  imprimió una línea de más: `api/operations-routes.test.js :: Operations Routes GET
+  /api/operations/:operationId/stream delivers events when OperationManager emits progress`.
+  Mensaje real, del JSON de esa corrida: `Exceeded timeout of 5000 ms for a test while waiting
+  for done() to be called.` en `tests/api/operations-routes.test.js:246`, 5,002 ms. La corrida
+  de las 19:07:53Z, con el mismo código, dio `MISMO-CONJUNTO`: entre las dos solo cambió
+  `docs/OPERATIONS.md`, que ninguna prueba lee.
+- **Por qué encaja.** El bloque SSE de esa suite no usa `request(app)`: cada prueba hace
+  `app.listen(0, cb)` sin host (líneas 228, 247 y 284) y se conecta con
+  `http.get('http://127.0.0.1:<puerto>/…/stream')` (231, 251 y 287), el mismo mecanismo de los
+  puntos 1 y 2. Si otro proceso atado a `127.0.0.1:<puerto>` se queda la conexión, el evento
+  `"type":"progress"` nunca llega y la prueba agota sus 5 s, que es lo que se vio. En la prueba
+  de la cabecera (línea 227) la respuesta ajena traería otro estado u otro `Content-Type`: encaja
+  con la inestabilidad de 25-05 de arriba (sigue sin demostrarse; no se guardó su mensaje). En
+  la fase, `src/routes/operations-routes.js` solo cambió una línea de comentario JSDoc y la
+  prueba no tiene commits; la prueba simula `OperationManager` con un `EventEmitter` propio
+  (línea 47).
+- **Confirmación** (decisión técnica del orquestador, opción (a) del reporte de 25-12; Yahir le
+  delega las decisiones técnicas). 19:19:42Z, `npx jest tests/api/operations-routes.test.js`:
+  8 de 8 en verde (la prueba de progreso tardó 52 ms). 19:19:50Z a 19:19:56Z, la comparación
+  completa de la regla 4: `MISMO-CONJUNTO` (66 suites, 6 en rojo; 1,017 pruebas: 1,009 en verde,
+  7 en rojo y 1 omitida). El criterio 12 de 25-12 pasa con esta re-corrida (ver
+  `25-12-SUMMARY.md`).
+- **Alcance del arreglo (precisión; la recomendación no cambia).** Los únicos `listen(0` sin host
+  de `tests/` son esos tres (`grep -rnE "\.listen\(0" tests`; los demás ya pasan `'127.0.0.1'`).
+  El arreglo de arriba tiene que cubrirlos además de los `request(app)`: en ese bloque basta con
+  `app.listen(0, '127.0.0.1', cb)`. Sigue siendo una tarea rápida aparte, después de la fase.
+
 ---
 
 ## D-25-02 — el comentario de cabecera de `scripts/obfuscate.js` dice que `tests/` se copia al build
