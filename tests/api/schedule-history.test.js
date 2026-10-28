@@ -208,6 +208,34 @@ function comoBuffer(res, callback) {
     res.on('end', () => callback(null, Buffer.concat(partes)));
 }
 
+/**
+ * Espera acotada por una condición observable (como waitFor de
+ * tests/api/schedule-trigger-import.test.js): la cadena del disparo corre después
+ * de responder. No se usa con el reloj congelado.
+ */
+async function waitFor(condicion, { timeoutMs = 2000, label = 'la condición' } = {}) {
+    const limite = Date.now() + timeoutMs;
+    while (!condicion()) {
+        if (Date.now() > limite) {
+            throw new Error(`waitFor: ${label} no se cumplió en ${timeoutMs} ms`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+}
+
+/** Unas vueltas del event loop después de que la condición se cumplió. */
+async function drenar(vueltas = 5) {
+    for (let i = 0; i < vueltas; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+}
+
+function lineasDeBitacora(archivo, nivel, texto) {
+    return logGenerator.mock.calls.filter(
+        ([a, n, msg]) => a === archivo && n === nivel && String(msg).includes(texto)
+    );
+}
+
 let server;
 
 beforeAll(async () => {
@@ -464,5 +492,71 @@ describe('Rutas del historial (fase 25, plan 25-07)', () => {
         expect(detalle).toBeGreaterThan(-1);
         expect(rutas.indexOf('/history/summary')).toBeLessThan(detalle);
         expect(rutas.indexOf('/history/export')).toBeLessThan(detalle);
+    });
+
+    test('A-07 (REQ-3): el disparo declara su origen en /api/operations/status y en el registro del historial', async () => {
+        let liberar;
+        const detenido = new Promise((resolve) => { liberar = resolve; });
+        mockForResponse.mockImplementation(() => detenido);
+        let operationId = null;
+
+        // El finally deja terminar la cadena aunque falle una aserción: nada queda para la prueba siguiente.
+        try {
+            // El cuerpo no decide el origen: lo pone el servidor (T-25-32).
+            const disparo = await request(server)
+                .post(TRIGGER_URL)
+                .set('x-api-key', TEST_API_KEY)
+                .send({ source: 'cron' });
+            expect(disparo.status).toBe(200);
+            operationId = disparo.body.data.operationId;
+
+            const enCurso = await request(server).get('/api/operations/status');
+            expect(enCurso.status).toBe(200);
+            const slot = enCurso.body.data.operations['background-cycle'];
+            expect(slot.operationId).toBe(operationId);
+            expect(slot.source).toBe('manual');
+        } finally {
+            liberar();
+            if (operationId) {
+                await waitFor(
+                    () => operationManager.getHistory().length === 1 && !operationManager.isLocked('background-cycle'),
+                    { label: 'la cadena del disparo registró su historial y soltó el candado' }
+                );
+            }
+        }
+
+        const historial = await request(server).get('/api/schedule/history');
+        expect(historial.status).toBe(200);
+        expect(historial.body.data.executions).toHaveLength(1);
+        expect(historial.body.data.executions[0]).toMatchObject({ operationId, success: true, source: 'manual' });
+    });
+
+    test('A-08 (REQ-5, H-2): con el archivo del historial fallando, el disparo deja un solo registro correcto y suelta el candado', async () => {
+        operationManager.initHistory();
+        const err = Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+        jest.spyOn(fs, 'renameSync').mockImplementation(() => { throw err; });
+
+        const disparo = await request(server).post(TRIGGER_URL).set('x-api-key', TEST_API_KEY);
+        expect(disparo.status).toBe(200);
+        await waitFor(
+            () => operationManager.getHistory().length >= 1 && !operationManager.isLocked('background-cycle'),
+            { label: 'la cadena del disparo terminó' }
+        );
+        // Unas vueltas más: un segundo registro 'failed' por el error de disco (H-2) ya habría llegado.
+        await drenar();
+
+        const history = operationManager.getHistory();
+        expect(history).toHaveLength(1);
+        expect(history[0]).toMatchObject({
+            operationId: disparo.body.data.operationId,
+            success: true,
+            errors: [],
+        });
+        expect(operationManager.isLocked('background-cycle')).toBe(false);
+        const warn = lineasDeBitacora('OperationManager', 'warn', '[HISTORY] write-failed');
+        expect(warn).toHaveLength(1);
+        expect(warn[0][2]).toContain('EPERM');
+        // Tampoco se activó la red final de la cadena del disparo.
+        expect(lineasDeBitacora('ScheduleRoutes', 'error', '[FATAL]')).toHaveLength(0);
     });
 });
