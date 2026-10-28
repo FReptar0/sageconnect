@@ -40,6 +40,66 @@ The service runs as a Windows service named `SageConnect` under [Servy](https://
 | `/pos.html` | Purchase-order diagnostics, "Cambiar Estado OC" form (Abierta / Cerrada / Cancelada / Generada). | When a buyer needs an OC re-opened or cancelled in the portal. |
 | `/logs.html` | Per-date, per-process winston logs. | First stop when something looks wrong — `ForResponse.log`, `CronScheduler.log`, `ChildProcess.log` are the most informative. |
 
+## Execution panel and run history
+
+`/ejecucion.html` is the landing page (`/` redirects there). It shows the background cycle as it runs and the runs of the last 7 days:
+
+- **Status card and button.** "Ejecutar proceso ahora" calls the same endpoint as "Ejecutar Ahora" on `/schedule.html`, and it stays disabled while any cycle runs, whether the button or the schedule started it. The card shows the operation id, the origin, the start time and the elapsed time.
+- **Steps.** 7 per company plus the Sage import, each one done (with its duration), running, pending, failed (with its reason) or "No corrió". When a step fails, the cycle skips the remaining steps of that company and moves on to the next company; the panel marks the skipped steps as "No corrió". With no cycle running, the bars show the last finished run.
+- **Key tiles, today's summary and history.** Next scheduled run, last successful run, last error (step and reason) and service uptime; today's runs, successes, errors and average duration; a history table with the filters Todas / Botón / Automáticas / Con error, the day selector Hoy / Ayer / Últimos 7 días, 10 rows per page, the steps of each run on click, and "Exportar CSV".
+- **Footer.** Version, installed build, host name, portal environment and companies, from `GET /api/system/info`.
+
+All times on the panel are Mexico City time (`America/Mexico_City`), whatever the time zone of the server or the browser, and "Hoy" / "Ayer" cut at Mexico City midnight. The page polls `/api/operations/status` every 3.5 s, pauses while its browser tab is hidden, and loads nothing from other domains.
+
+### Where the history lives
+
+The history is a single JSON file directly under the configured `LOG_PATH`, next to the `sageconnect\` folder that holds the dated log folders:
+
+```
+<LOG_PATH>\historial-ejecuciones.json
+```
+
+- **Retention:** the last **7 days**, with a hard cap of **2,000 records** (the newest are kept). At the default 15-minute cadence, 7 days are about 672 cycles. Older records are dropped when the service starts and every time a record is added.
+- **Writes:** the whole file is rewritten, through a temporary file and a rename, every time a record is added (a cycle ends, the lock is auto-released or force-released, or a tick is skipped because the license is not valid).
+- **Restarts and deploys:** the service reloads the file at startup. A deploy does not touch it: the dist repo ignores `logs/`, and `git reset --hard` never deletes ignored or untracked files (a `LOG_PATH` outside the install directory is not touched at all).
+- **Not recorded:** a cycle cut off halfway by a service restart or a crash. The record is written when the cycle ends.
+
+The history writes its lines to `<LOG_PATH>\sageconnect\<YYYY-MM-DD>\OperationManager.log`:
+
+| Line | Meaning |
+|------|---------|
+| `[HISTORY] load path=… registros=N descartados=M` | Startup: N records loaded; M were older than 7 days and were dropped. |
+| `[HISTORY] load path=… sin archivo previo; historial vacío` | Startup with no file yet: expected on the first start after installing this version, or after the file was deleted. |
+| `[HISTORY] load-failed path=… motivo=ilegible` or `motivo=demasiado-grande` (warn) | The file is damaged, or larger than 32 MiB. The service starts anyway, with an empty history. |
+| `[HISTORY] write-failed path=… err=<code>; el registro queda en memoria` (warn) | A write failed (disk full, permissions, the file locked by another program). |
+| `[HISTORY] enrich-failed` or `[HISTORY] add-failed` (warn) | A record could not be built or stored. Rare: escalate with the log line. |
+
+### If something goes wrong with the file
+
+- **Damaged or larger than 32 MiB:** the service starts with an empty history and logs `[HISTORY] load-failed`; nothing else is affected. The next cycle that ends overwrites the damaged file with the new history, so if a developer needs to look at the damaged file, copy it somewhere else before that.
+- **A write fails:** the result of the cycle does not change, the lock is released on time and the record stays in memory (the panel and the API still show it). The next write that works rewrites the whole file from memory and repairs it. Records that were never written are lost only if the service restarts before that.
+- **To start the history over:** stop the service, delete (or move away) the file, start the service. Deleting it while the service runs does nothing useful: the next cycle that ends writes back everything still in memory.
+- The history never stops or delays a cycle, and it does not touch the database.
+
+### What changed in the records
+
+- **`success` now follows the steps.** Before this version, a cycle where a step failed (for example, a download that timed out) was recorded as `success: true`, because the cycle itself reached the end. Now `success` is `false` when any step failed, even if the cycle finished, and `errors` lists each failed step as `step (company database): reason` (the Sage import, `startChildProcess`, has no company). `/schedule.html` reads the same history, so it also shows those cycles with the red "Error" badge: more "Error" rows than before is the expected effect of this change, not a regression.
+- **`source`:** `manual` (the panel button or "Ejecutar Ahora") or `cron` (the scheduled tick). The running operation in `GET /api/operations/status` carries it too. Records closed by the 14-minute lock auto-release (`errors: ["Timeout"]`) or by "Forzar liberación" (`["ManualForceRelease"]`) carry no `source`, and a cycle cut by the auto-release can appear twice with the same operation id: once for the auto-release and once when the cycle actually ended.
+- **`steps`:** `[{ step, tenant, startedAt, finishedAt, error }]`, one entry per step that ran (7 per company plus `startChildProcess`). Steps that did not run have no entry. A scheduled tick skipped because the license is not valid is recorded as failed, with no steps.
+
+### Endpoints
+
+All `/api/schedule/history` endpoints need a valid license (HTTP 503 otherwise), like the rest of `/api/schedule`; none needs the API key. Times are ISO 8601 in UTC.
+
+| Request | Returns |
+|---------|---------|
+| `GET /api/schedule/history` | With no parameters: the last 24 h, full records, same shape as before (`executions`, `count`), now with `source` and `steps`. |
+| `GET /api/schedule/history?from=…&to=…&origin=…&result=…&page=…&pageSize=…` | Any of these parameters switches to one page of compact records, newest first: `executions`, `count`, `total`, `page`, `pageSize`. `from` and `to` are ISO 8601 (`to` after `from`), `origin` is `manual` or `cron`, `result` is `ok` or `error`, `page` goes from 1 to 1000 (default 1) and `pageSize` from 1 to 50 (default 10). Invalid values return 400. |
+| `GET /api/schedule/history/summary?from=…&to=…` | `total`, `ok`, `error`, `avgDurationMs`, `lastOk`, `lastError`, `latest`. `from` and `to` are required. |
+| `GET /api/schedule/history/export?from=…&to=…` (plus `origin` or `result`) | A CSV with every filtered record (not paged), UTF-8 with BOM so that Excel shows accents correctly, named `historial-ejecuciones_<day>[_a_<day>]_<filter>.csv`. `from` and `to` are required. |
+| `GET /api/schedule/history/:operationId` | The full record of one operation, with its steps (there can be two when the auto-release cut it, the most recent first); 404 if it is not in the history. |
+| `GET /api/system/info` | `version`, `build` (short commit of the installed checkout; `null` when the service does not run from a git checkout), `host`, `portalEnv` (`pruebas` for a sandbox portal URL, otherwise `produccion`), `companies`, `companyName`, `timezone`. Needs neither the license nor the API key, and never returns URLs, keys or secrets. |
+
 ## "Operación en curso" + Forzar liberación
 
 The card on `/schedule.html` is your live view of the cron tick. It shows the current step (e.g. `downloadCFDI` for tenant 0) and a heartbeat ticker incrementing every second.
