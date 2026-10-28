@@ -847,6 +847,8 @@ Para el planner y el executor. Todas salen del código actual o de decisiones bl
 | Librería copiada (Preact 10.29.8: 11,693 + 3,647; htm 3.1.1: 1,207 bytes) | 16,547 bytes medidos |
 | **Total** | **≤ 72,547 bytes** (7,453 bytes de margen bajo 80,000) |
 
+Reasignado el 2026-10-28 por decisión de Yahir (checkpoint de 25-08): los objetivos y topes duros vigentes por plan están en la tabla «Presupuesto de peso de la fase» de 25-09 a 25-12 (cascarón ≤ 1,500; JS propio ≤ 47,900; página ≤ 79,947); el límite de 80,000 bytes no cambia. Ver 25-08-SUMMARY.md.
+
 Los comentarios cuentan: el razonamiento largo va en PLAN/SUMMARY, no en los archivos de `public/`.
 
 6. **Sin peticiones a otros dominios.** Preact contiene las URI de espacio de nombres `http://www.w3.org/2000/svg`, `…/1999/xhtml` y `…/1998/Math/MathML`; son identificadores, no peticiones. La verificación es la lista de peticiones de la página (DevTools o prueba), no un grep crudo de «http».
