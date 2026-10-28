@@ -1,5 +1,5 @@
 /**
- * Vista previa local del panel de ejecución (fase 25, plan 25-10).
+ * Vista previa local del panel de ejecución (fase 25, planes 25-10 y 25-11).
  *
  * Servidor de pruebas con datos inventados: sirve public/ejecucion.html con una
  * llave de prueba inyectada, los módulos de /js con su MIME por extensión (como
@@ -11,8 +11,9 @@
  * - Escucha solo en 127.0.0.1 (al ejecutarse directo; la prueba de humo usa un
  *   puerto libre, también en 127.0.0.1).
  * - Sin temporizadores en el servidor: todo el estado sale de Date.now() o de
- *   contadores de peticiones. Los dos únicos están dentro de los scripts que se
- *   inyectan en la página (una sola línea cada uno, que empieza con <script>).
+ *   contadores de peticiones. Los únicos están dentro de los scripts que se
+ *   inyectan en la página (una sola línea cada uno, que empieza con <script>);
+ *   usan click(), value y dispatchEvent, nunca HTML crudo.
  * - Reloj propio anclado en AHORA_FIJO del conjunto fijo (27/10/2026 12:00 de
  *   México): lo usan meta.timestamp, health, nextRun, las operaciones simuladas
  *   y las consultas, así que la página vive siempre en ese día.
@@ -55,10 +56,15 @@ const CONSULTAS_EN_CURSO = 2;
 const ESCENARIOS = Object.freeze([
     'listo', 'error', 'curso', 'importando', 'vacio',
     'no-disponible', 'sin-conexion', 'clic', 'termina-ok', 'termina-error',
+    'historial-abierto', 'historial-semana', 'historial-falla', 'sin-info',
 ]);
 
 const SCRIPT_RECURSOS = "<script>setTimeout(function () { var p = document.createElement('pre'); p.id = '__recursos'; p.textContent = JSON.stringify(performance.getEntriesByType('resource').map(function (e) { return e.name; })); document.body.appendChild(p); }, 8000);</script>";
 const SCRIPT_CLIC = "<script>setTimeout(function () { var b = document.querySelector('.sc-boton'); if (b) b.click(); }, 1000);</script>";
+// 25-11: abre la primera fila terminada (el clic del botón de despliegue sube al <tr>).
+const SCRIPT_ABRIR = "<script>setTimeout(function () { var b = document.querySelector('.sc-despliegue'); if (b) b.click(); }, 1000);</script>";
+// 25-11: cambia el día del historial a «Últimos 7 días» como lo haría el usuario.
+const SCRIPT_SEMANA = "<script>setTimeout(function () { var s = document.querySelector('.sc-select'); if (s) { s.value = 'semana'; s.dispatchEvent(new Event('change', { bubbles: true })); } }, 1000);</script>";
 
 const iso = (ms) => new Date(ms).toISOString();
 
@@ -109,10 +115,12 @@ const operacion = (operationId, inicio, source, stepProgress) => ({ operationId,
 
 /**
  * App de express con la página, los módulos y la API simulada de un escenario.
- * @param {{ escenario?: string, conRecursos?: boolean, conClic?: boolean }} opciones
+ * historial-abierto usa los datos de error (su primera fila terminada tiene un
+ * operationId largo, para distinguir el id completo de sus 8 caracteres).
+ * @param {{ escenario?: string, conRecursos?: boolean, conClic?: boolean, conAbrir?: boolean, conSemana?: boolean }} opciones
  * @returns {import('express').Express}
  */
-function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = false } = {}) {
+function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = false, conAbrir = false, conSemana = false } = {}) {
     if (!ESCENARIOS.includes(escenario)) throw new Error('Escenario desconocido: ' + escenario);
     const arranque = Date.now();
     const reloj = () => AHORA_FIJO + (Date.now() - arranque);
@@ -123,7 +131,7 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
     let disparo = null;
     let disparos = 0;
 
-    if (escenario === 'error') {
+    if (escenario === 'error' || escenario === 'historial-abierto') {
         registros.push(registro('4d9e0b71-2c6a-4f1e-9b3d-5a7c8e1f0a22', AHORA_FIJO - 10 * 60 * SEG, 95 * SEG, 'cron', true));
     } else if (escenario === 'curso') {
         const inicio = AHORA_FIJO - 74 * SEG;
@@ -162,7 +170,7 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
     app.get('/ejecucion.html', (_req, res) => {
         let pagina = fs.readFileSync(path.join(RAIZ, 'public', 'ejecucion.html'), 'utf8');
         pagina = pagina.replace('</head>', '    <meta name="x-app-key" content="' + LLAVE + '">\n</head>');
-        const extra = [conRecursos && SCRIPT_RECURSOS, conClic && SCRIPT_CLIC].filter(Boolean);
+        const extra = [conRecursos && SCRIPT_RECURSOS, conClic && SCRIPT_CLIC, conAbrir && SCRIPT_ABRIR, conSemana && SCRIPT_SEMANA].filter(Boolean);
         if (extra.length) pagina = pagina.replace('</body>', extra.join('\n') + '\n</body>');
         res.type('html').send(pagina);
     });
@@ -205,6 +213,9 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
             const executions = registros.filter((r) => Date.parse(r.startedAt) >= desde);
             return ok(res, { executions, count: executions.length }, 'History retrieved');
         }
+        if (escenario === 'historial-falla') {
+            return res.status(500).json(sobre(errorResult(['Error interno de la vista previa'], 'Internal error')));
+        }
         const { executions, total, page, pageSize } = queryHistory(registros, req.query, reloj(), TENANTS);
         ok(res, { executions, count: executions.length, total, page, pageSize }, 'History retrieved');
     });
@@ -245,6 +256,9 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
     });
 
     app.get('/api/system/info', (_req, res) => {
+        if (escenario === 'sin-info') {
+            return res.status(500).json(sobre(errorResult(['Error interno de la vista previa'], 'Internal error')));
+        }
         ok(res, {
             version: '3.0.0',
             build: 'a7f315f',

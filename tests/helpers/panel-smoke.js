@@ -1,10 +1,13 @@
 /**
- * Prueba de humo del panel de ejecución (fase 25, plan 25-10).
+ * Prueba de humo del panel de ejecución (fase 25, planes 25-10 y 25-11).
  *
  * Por cada escenario levanta la vista previa (tests/helpers/panel-preview.js) en
  * 127.0.0.1 con un puerto libre, abre la página con Chrome sin ventana
  * (--dump-dom) y revisa el DOM ya pintado:
- * - los textos esperados del escenario (tabla ESPERADOS);
+ * - los textos esperados del escenario (tabla ESPERADOS) y los que no deben
+ *   quedar al final (AUSENTES);
+ * - en historial-abierto, los textos de la fila desplegada dentro de su
+ *   <td class="sc-detalle"> (DETALLE) y que el botón abierto apunte a esa fila;
  * - que #app ya no diga «Cargando el panel…» y que no aparezcan los textos
  *   prohibidos (PROHIBIDOS) ni el id de empresa del conjunto fijo;
  * - que la lista de peticiones de la página (Resource Timing, que la vista
@@ -51,10 +54,50 @@ const ESPERADOS = {
     clic: ['Ejecución iniciada', 'Te aviso aquí cuando termine.', 'Sincronizando…'],
     'termina-ok': ['Ejecución terminada sin errores'],
     'termina-error': ['La ejecución terminó con error', 'Facturas: el portal no respondió en 30 s.'],
+    'historial-abierto': ['aria-expanded="true"'],
+    'historial-semana': ['1–10 de 24 · El historial guarda los últimos 7 días.', 'aria-label="Página 3"', '27/10 11:15:00'],
+    'historial-falla': ['No se pudo cargar el historial. Revisa la conexión con el servidor y vuelve a intentarlo.', 'Volver a cargar el historial'],
+    'sin-info': ['Sin datos del servicio', 'Hora del servidor', 'Actualizado a las'],
 };
 
+// 25-11 (W-01): historial, resumen de hoy, mosaicos y pie con el conjunto fijo (reloj en 27/10/2026 12:00 de México).
+ESPERADOS.listo.push(
+    'Historial de ejecuciones', 'Todas', 'Botón', 'Automáticas', 'Con error', 'Hoy, 27/10', 'Ayer, 26/10', 'Últimos 7 días', 'Exportar CSV',
+    ...['Inicio', 'Origen', 'Duración', 'Pasos', 'Resultado', 'Operación', 'Detalle'].map((t) => '<th scope="col">' + t + '</th>'),
+    '1–10 de 12 · El historial guarda los últimos 7 días.', 'Correcta', 'Ejecuciones hoy', 'Correctas', 'Duración promedio', '1 min 05 s',
+    'Próxima automática', '12:15:00', 'Última correcta', 'Último error', 'Servicio de Windows', 'En ejecución · desde 27/10 11:00',
+    'SageConnect 3.0.0 · build a7f315f', 'Servidor ZCL-RDS-TEST', 'Portal: pruebas', 'Sage 300: COPDAT', 'Hora del servidor', 'Actualizado a las',
+);
+// W-02: vacío del historial y mosaicos sin valor.
+ESPERADOS.vacio.push(
+    'No hay ejecuciones hoy', 'La primera automática de hoy corre a las 12:15. Si la necesitas antes, usa «Ejecutar proceso ahora».',
+    'Sin ejecuciones correctas en los últimos 7 días', 'Sin errores en los últimos 7 días',
+);
+// W-03: la columna Detalle (con su title) de la fila con error.
+ESPERADOS.error.push('Facturas: el portal no respondió en 30 s', 'title="Facturas: el portal no respondió en 30 s"');
+
 /** Textos que deben aparecer al menos n veces. */
-const MINIMOS = { error: [['No corrió', 5]] };
+const MINIMOS = { error: [['No corrió', 5]], listo: [['class="sc-despliegue"', 10]] };
+
+/** Textos que ya no deben estar cuando la página terminó de cargar. */
+const AUSENTES = {
+    listo: ['Cargando historial…', 'Cargando pasos…', 'Sin actualizar todavía', 'Sin datos', 'Sin respuesta'],
+    'historial-abierto': ['Cargando pasos…'],
+    'historial-falla': ['Cargando historial…'],
+    'sin-info': ['SageConnect 3.0.0', 'Servidor ZCL-RDS-TEST', 'Portal: pruebas'],
+};
+
+/** W-04: textos dentro de la fila desplegada (la primera terminada del escenario de error). */
+const DETALLE = {
+    'historial-abierto': [
+        'Operación 4d9e0b71-2c6a-4f1e-9b3d-5a7c8e1f0a22', 'duró', 'Proveedores', 'Facturas', 'Complementos', 'Pagos',
+        'OC nuevas', 'Cambios en OC', 'Cierre de OC', 'Registro en Sage',
+        'Paso 2 de 8, Facturas: el portal no respondió en 30 s.', 'Mensaje del servicio: timeout of 30000ms exceeded',
+    ],
+};
+
+/** Opciones de la vista previa por escenario (scripts que inyecta en la página). */
+const OPCIONES = { clic: { conClic: true }, 'historial-abierto': { conAbrir: true }, 'historial-semana': { conSemana: true } };
 
 const PROHIBIDOS = ['Cargando el panel…', 'undefined', 'NaN', '[object Object]', TENANTS[0].id];
 
@@ -99,6 +142,8 @@ function revisar(escenario, dom, origen) {
         if (k < n) problemas.push('«' + t + '» aparece ' + k + ' veces (mínimo ' + n + ')');
     }
     for (const t of PROHIBIDOS) if (texto.includes(t)) problemas.push('contiene «' + t + '»');
+    for (const t of AUSENTES[escenario] || []) if (texto.includes(t)) problemas.push('todavía dice «' + t + '»');
+    if (DETALLE[escenario]) problemas.push(...revisarDetalle(texto, DETALLE[escenario]));
     let recursos = [];
     const m = /<pre id="__recursos">([\s\S]*?)<\/pre>/.exec(dom);
     if (!m) {
@@ -116,8 +161,22 @@ function revisar(escenario, dom, origen) {
     return { problemas, recursos };
 }
 
+/** La fila desplegada: su celda sc-detalle trae los textos y el botón abierto apunta (aria-controls) a su <tr>. */
+function revisarDetalle(texto, textos) {
+    const td = /<td\b[^>]*\bclass="sc-detalle"[^>]*>([\s\S]*?)<\/td>/.exec(texto);
+    if (!td) return ['no está la fila desplegada (<td class="sc-detalle">)'];
+    const problemas = textos.filter((t) => !td[1].includes(t)).map((t) => 'la fila desplegada no dice «' + t + '»');
+    const boton = /<button\b[^>]*aria-expanded="true"[^>]*>/.exec(texto);
+    const destino = boton && /aria-controls="([^"]+)"/.exec(boton[0]);
+    if (!destino) problemas.push('el botón abierto no tiene aria-controls');
+    else if (!new RegExp('<tr\\b[^>]*\\bid="' + destino[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"[^>]*>\\s*<td\\b[^>]*\\bclass="sc-detalle"').test(texto)) {
+        problemas.push('aria-controls="' + destino[1] + '" no apunta a la fila desplegada');
+    }
+    return problemas;
+}
+
 async function correr(binario, escenario, carpetaDom) {
-    const app = crearVistaPrevia({ escenario, conRecursos: true, conClic: escenario === 'clic' });
+    const app = crearVistaPrevia({ escenario, conRecursos: true, ...OPCIONES[escenario] });
     const servidor = await new Promise((resolver, rechazar) => {
         const s = app.listen(0, '127.0.0.1', () => resolver(s));
         s.on('error', rechazar);
