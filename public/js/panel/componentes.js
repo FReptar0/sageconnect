@@ -1,4 +1,3 @@
-// Mitad superior del panel (25-10). Componentes sin hooks; todo dato del servidor se pinta como texto (D-02).
 import { html } from './vista.js';
 import { IconoMarca, IconoServidor, IconoPlay, IconoSpinner, IconoAdvertencia, IconoInfo, IconoExito, IconoError, IconoCerrar } from './iconos.js';
 import { duracion } from './formatos.js';
@@ -6,7 +5,7 @@ import { motivoCorto } from './motivos.js';
 
 const PANEL = '/ejecucion.html';
 const PASOS = 'Pasos de la ejecución';
-// UI-SPEC A-01: en esta fase el nav solo lleva «Panel»; la fase siguiente agrega sus entradas a esta lista.
+// A-01: el nav solo lleva «Panel»; la fase siguiente agrega aquí sus entradas.
 const SECCIONES = [['Panel', PANEL, 'page']];
 const ENTORNO = { produccion: ['prod', 'Producción'], pruebas: ['pruebas', 'Pruebas'] };
 const CONEXION = { espera: 'Conectando…', ok: 'En línea', mal: 'Sin conexión' };
@@ -31,9 +30,9 @@ aria-disabled=${d ? 'true' : 'false'} onClick=${() => d || onClick()}>${icono ==
 export const FranjaError = ({ partes }) => html`<div class="sc-franja">${IconoAdvertencia()}<div>${partes.map((p, i) => [i ? ' ' : '', p.fuerte ? html`<b>${p.texto}</b>` : p.texto])}</div></div>`;
 
 export function BarraPasos({ derivado: d, ahoraMs, congelado }) {
-    const sub = s => s.estado == 'correcto' ? duracion(s.duracionMs) : s.estado == 'curso' ? 'En curso · ' + duracion(ahoraMs - Date.parse(s.inicio))
-        : s.estado == 'error' ? 'Error · ' + motivoCorto(s.error) : SUB[s.estado];
-    const lista = (l, eti) => html`<div class="sc-pasos__lista" role="list" aria-label=${eti}>${l.map(s => html`<div key=${s.clave + '|' + s.empresaId} role="listitem"
+    const sub = s => SUB[s.estado] || (s.estado == 'error' ? 'Error · ' + motivoCorto(s.error)
+        : s.estado == 'curso' ? 'En curso · ' + duracion(ahoraMs - Date.parse(s.inicio)) : duracion(s.duracionMs));
+    const lista = (l, eti) => html`<div class="sc-pasos__lista" role="list" aria-label=${eti}>${l.map(s => html`<div key=${s.clave + s.empresaId} role="listitem"
 title=${s.clave} class=${'sc-seg sc-seg--' + s.estado}><div class="sc-seg__barra"></div><span class="sc-seg__nombre"><span class="sc-oculto">Paso ${s.posicion} de ${d.total}: </span>${s.nombre}</span>
 <span class="sc-seg__sub">${sub(s)}</span></div>`)}</div>`;
     const grupo = (t, l) => html`<div key=${t} class="sc-pasos__grupo" role="group" aria-label=${t}><div class="sc-pasos__grupo-titulo">${t}</div>${lista(l)}</div>`;
