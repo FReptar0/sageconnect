@@ -54,3 +54,24 @@ con `app.listen(0, '127.0.0.1')`, pasar ese servidor a `request(server)` y cerra
 terminar; idealmente con un helper común en `tests/helpers/`. Es lo que ya hace C-03 de
 `tests/services/history-cron.test.js` (commit `ed8941a`). No cambia código de producción:
 el servicio real escucha en el puerto 3030 fijo.
+
+---
+
+## D-25-02 — el comentario de cabecera de `scripts/obfuscate.js` dice que `tests/` se copia al build
+
+**Descubierto:** 2026-10-28, en el plan 25-10, al comprobar que la vista previa local
+(`tests/helpers/panel-preview.js`) no viaja al build.
+
+**Qué dice y qué hace.** La cabecera (línea 7) dice: «Los archivos de configuración,
+public/, tests/, etc. se copian sin modificar». El código no lo hace: la copia solo recorre
+`COPY_AS_IS` (línea 27; trae `public`, pero no `tests`) y `OBFUSCATE_DIRS` (`src`), y además
+`tests` está en `EXCLUDED` (línea 59). Medido con `grep -n` el 2026-10-28.
+
+**Por qué importa.** La mitigación T-25-43 de la vista previa se apoya en que `tests/` no
+llega al cliente. El código la cumple; el comentario puede hacer creer lo contrario a quien
+lo lea, o invitar a «arreglar» la lista para que coincida con él.
+
+**Por qué no se arregló aquí.** El plan no toca `scripts/`, y el pipeline de ofuscación es
+la fuente de verdad del despliegue (HANDOFF §3a): un cambio ahí, aunque sea un comentario,
+va como tarea aparte. **Arreglo propuesto:** cambiar la línea 7 a «… public/ y la
+documentación se copian sin modificar; tests/ no se copia».
