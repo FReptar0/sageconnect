@@ -144,6 +144,20 @@ function appDePrueba() {
     return app;
 }
 
+/**
+ * Levanta la app solo en 127.0.0.1. Con app.listen(0) sin host, supertest escucha en [::]
+ * y pide a 127.0.0.1: en macOS, un proceso ajeno atado a 127.0.0.1 en ese mismo puerto se
+ * queda con la petición (así respondió 501 la I-12 de system-info el 2026-10-28).
+ * Atar a 127.0.0.1 hace que ese puerto choque y el kernel nunca lo entregue.
+ */
+function escucharEnLoopback(app) {
+    return new Promise((resolve, reject) => {
+        const server = app.listen(0, '127.0.0.1');
+        server.once('listening', () => resolve(server));
+        server.once('error', reject);
+    });
+}
+
 beforeEach(() => {
     jest.clearAllMocks();
     operationManager._reset();
@@ -210,29 +224,34 @@ describe('Historial por el tick real del cron (fase 25, plan 25-06)', () => {
         let liberar;
         const detenido = new Promise((resolve) => { liberar = resolve; });
         mockForResponse.mockImplementation(forResponseSimulado({ espera: detenido }));
-        const app = appDePrueba();
+        const server = await escucharEnLoopback(appDePrueba());
 
-        const corrida = mockTick();
-        // El finally deja terminar el tick aunque falle una aserción: nada queda colgado para la prueba siguiente.
+        // Los dos finally dejan terminar el tick y cierran el servidor aunque falle una
+        // aserción: nada queda colgado para la prueba siguiente.
         try {
-            await cederHasta(() => mockForResponse.mock.calls.length === 1);
+            const corrida = mockTick();
+            try {
+                await cederHasta(() => mockForResponse.mock.calls.length === 1);
 
-            const enCurso = await request(app).get('/api/operations/status');
-            expect(enCurso.status).toBe(200);
-            const slot = enCurso.body.data.operations['background-cycle'];
-            expect(slot.operationId).toBe(OP_ID);
-            expect(slot.source).toBe('cron');
-            expect(slot.stepProgress).toHaveLength(1);
-            expect(slot.stepProgress[0]).toMatchObject({ step: 'buildProviders', tenant: 'T1', finishedAt: null });
+                const enCurso = await request(server).get('/api/operations/status');
+                expect(enCurso.status).toBe(200);
+                const slot = enCurso.body.data.operations['background-cycle'];
+                expect(slot.operationId).toBe(OP_ID);
+                expect(slot.source).toBe('cron');
+                expect(slot.stepProgress).toHaveLength(1);
+                expect(slot.stepProgress[0]).toMatchObject({ step: 'buildProviders', tenant: 'T1', finishedAt: null });
+            } finally {
+                liberar();
+                await corrida;
+            }
+
+            const historial = await request(server).get('/api/schedule/history');
+            expect(historial.status).toBe(200);
+            expect(historial.body.data.executions).toHaveLength(1);
+            expect(historial.body.data.executions[0]).toMatchObject({ operationId: OP_ID, success: true, source: 'cron' });
         } finally {
-            liberar();
-            await corrida;
+            await new Promise((resolve) => server.close(resolve));
         }
-
-        const historial = await request(app).get('/api/schedule/history');
-        expect(historial.status).toBe(200);
-        expect(historial.body.data.executions).toHaveLength(1);
-        expect(historial.body.data.executions[0]).toMatchObject({ operationId: OP_ID, success: true, source: 'cron' });
     });
 
     test('C-04 (REQ-5): si el archivo no se puede escribir, el tick termina, suelta el candado y el registro queda en memoria', async () => {
