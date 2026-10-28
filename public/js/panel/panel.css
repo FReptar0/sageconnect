@@ -150,6 +150,7 @@ h1{letter-spacing:-0.01em}
 .sc-detalle__original{display:block;margin-top:4px;font-family:var(--sc-mono)}
 .sc-tabla .sc-vacio{padding:24px 16px;white-space:normal}
 .sc-vacio b,.sc-vacio strong{display:block;color:var(--sc-ink)}
+.sc-vacio .sc-boton2{margin-top:12px}
 .sc-tabla-pie{align-items:center;gap:8px;padding:8px 16px}
 .sc-paginacion{display:flex;gap:4px;font-size:14px;line-height:20px}
 .sc-pag{min-width:44px;padding:0 8px}
