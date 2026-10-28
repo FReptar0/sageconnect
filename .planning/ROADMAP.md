@@ -334,7 +334,7 @@ Plans:
 | 22. Botones ejecucion x tarea | v2.4      | 0/4            | Planned  | —          |
 | 23. Boton invoca importador   | v2.4      | 4/4            | Complete | 2026-09-07 |
 | 24. Paginar descarga CFDIs    | v2.4      | 4/4            | Complete | 2026-10-16 |
-| 25. Panel de ejecucion       | v2.4      | 9/13 | In Progress|  |
+| 25. Panel de ejecucion       | v2.4      | 10/13 | In Progress|  |
 
 ### Phase 25: Panel de ejecucion con historial real de corridas
 
@@ -342,7 +342,7 @@ Plans:
 **Goal:** La página del botón (`/ejecucion.html`) pasa a ser un panel que muestra el estado real de cada ejecución —pasos en vivo, resultado correcto o con error según sus pasos, origen botón o automática— con un historial de 7 días que sobrevive a los reinicios del servicio, sin tocar la base de datos.
 **Requirements:** [REQ-25-01, REQ-25-02, REQ-25-03, REQ-25-04, REQ-25-05, REQ-25-06, REQ-25-07, REQ-25-08, REQ-25-09, REQ-25-10, REQ-25-11, REQ-25-12] (detalle en `25-SPEC.md`)
 **Depends on:** Phase 24
-**Plans:** 9/13 plans executed
+**Plans:** 10/13 plans executed
 
 Plans:
 **Wave 1**
@@ -361,7 +361,7 @@ Plans:
 - [x] 25-07-PLAN.md — API del historial (rango, resumen, CSV, detalle) y origen 'manual' en el disparo (D-14, cambio 3 de 3) [wave 3]
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 25-10-PLAN.md — Estado, botón, pasos en vivo y avisos + vista previa local y prueba de humo con Chrome sin ventana [wave 4]
+- [x] 25-10-PLAN.md — Estado, botón, pasos en vivo y avisos + vista previa local y prueba de humo con Chrome sin ventana [wave 4]
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 25-11-PLAN.md — Historial con filtros, días, páginas, detalle y CSV; resumen de hoy, mosaicos y pie [wave 5]
