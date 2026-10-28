@@ -152,8 +152,8 @@ app.get('/ejecucion.html', serveHtmlWithKey('ejecucion.html'));
 
 app.use(require('./routes/routes'));
 
-// Root redirect -- schedule page is the new home
-app.get('/', (_req, res) => res.redirect('/schedule.html'));
+// Root redirect -- el panel de ejecución es la página de inicio (fase 25, REQ-11)
+app.get('/', (_req, res) => res.redirect('/ejecucion.html'));
 
 // 404 handler
 app.use(function (req, res) {
