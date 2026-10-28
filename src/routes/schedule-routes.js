@@ -1,13 +1,24 @@
 /**
  * Schedule Routes
  *
- * 4 endpoints for schedule operations:
+ * 7 endpoints for schedule operations:
  * - GET /                       : View current schedule status (cron, next run, last run)
- * - GET /history                : View last 24 hours of execution history
+ * - GET /history                : Sin parámetros, las últimas 24 h con la forma de siempre
+ *                                 (getHistory(24) → { executions, count }). Con from, to,
+ *                                 origin, result, page o pageSize: una página de registros
+ *                                 compactos con total, page y pageSize (fase 25, D-15)
+ * - GET /history/summary        : Resumen del rango: conteos, duración promedio, última
+ *                                 correcta, último error y último registro (fase 25)
+ * - GET /history/export         : CSV del rango con los mismos filtros, UTF-8 con BOM (D-16)
+ * - GET /history/:operationId   : Registros completos de una ejecución, con pasos (D-16)
  * - POST /:taskId/trigger       : Manually trigger a scheduled task (409 if already running)
  * - POST /:taskId/force-release : Force-release a stuck OperationManager lock (REC-04 / D-07)
  *
  * Write endpoints require API key authentication and apply write rate limiting.
+ * Las lecturas del historial no piden llave, igual que GET /history desde siempre:
+ * el montaje en routes.js ya exige la licencia. Las rutas fijas /history/summary y
+ * /history/export van antes de /history/:operationId para que el parámetro no las
+ * capture (H-8).
  * Force-release is idempotent — always returns 200 (released:true | released:false).
  */
 
@@ -21,7 +32,21 @@ const { requireApiKey } = require('../middleware/api-key');
 const { successResult, errorResult } = require('../utils/ResultEnvelope');
 const operationManager = require('../services/OperationManager');
 const config = require('../config');
-const { triggerSchema, forceReleaseParamsSchema, forceReleaseBodySchema } = require('./schemas/schedule-schemas');
+const {
+    triggerSchema,
+    forceReleaseParamsSchema,
+    forceReleaseBodySchema,
+    historyQuerySchema,
+    historyRangeSchema,
+    historyDetailParamsSchema,
+} = require('./schemas/schedule-schemas');
+const {
+    queryHistory,
+    summarizeHistory,
+    findHistoryRecords,
+    historyToCsv,
+    csvFileName,
+} = require('../utils/HistoryQuery');
 const { forResponse, startChildProcess } = require('../background');
 const { logGenerator } = require('../utils/LogGenerator');
 const { formatDurationMin } = require('../utils/duration');
@@ -75,6 +100,14 @@ function sendAdminAlert(subject, html) {
     return _sendAdminAlertImpl(subject, html, LOG_FILE);
 }
 
+/**
+ * Empresas configuradas, para HistoryQuery (solo lee id y database); [] si faltan.
+ * @returns {Array<{ id: string, database: string }>}
+ */
+function tenants() {
+    return config.portal && Array.isArray(config.portal.tenants) ? config.portal.tenants : [];
+}
+
 // ---------------------------------------------------------------------------
 // GET / (maps to GET /api/schedule)
 // ---------------------------------------------------------------------------
@@ -110,20 +143,95 @@ router.get(
 
 // ---------------------------------------------------------------------------
 // GET /history (maps to GET /api/schedule/history)
+//
+// Fase 25 (D-15): dos modos. Sin parámetros, las últimas 24 h con la forma de
+// siempre ({ executions, count }), que lee schedule.html (H-5). Con from, to,
+// origin, result, page o pageSize: una página de registros compactos (sin la
+// lista de pasos) de HistoryQuery, con total, page y pageSize. validate() quita
+// los parámetros desconocidos, así que `?x=1` cae en el modo de siempre.
 // ---------------------------------------------------------------------------
 router.get(
     '/history',
-    asyncHandler(async (_req, res) => {
-        const history = operationManager.getHistory(24);
-        const result = successResult(
-            {
-                executions: history,
-                count: history.length,
-            },
-            'History retrieved'
-        );
+    validate(historyQuerySchema),
+    asyncHandler(async (req, res) => {
+        if (Object.keys(req.query).length === 0) {
+            const history = operationManager.getHistory(24);
+            const result = successResult(
+                {
+                    executions: history,
+                    count: history.length,
+                },
+                'History retrieved'
+            );
 
-        res.json(result);
+            return res.json(result);
+        }
+
+        const { executions, total, page, pageSize } = queryHistory(
+            operationManager.getHistory(),
+            req.query,
+            Date.now(),
+            tenants()
+        );
+        res.json(successResult(
+            { executions, count: executions.length, total, page, pageSize },
+            'History retrieved'
+        ));
+    })
+);
+
+// ---------------------------------------------------------------------------
+// GET /history/summary (maps to GET /api/schedule/history/summary)
+//
+// Fase 25 (UI-SPEC restricción 15): conteos y duración promedio del rango, y,
+// dentro de los 7 días, la última correcta, el último error y el último
+// registro (compactos). Para «Resumen de hoy», los mosaicos y la barra.
+// ---------------------------------------------------------------------------
+router.get(
+    '/history/summary',
+    validate(historyRangeSchema),
+    asyncHandler(async (req, res) => {
+        const summary = summarizeHistory(operationManager.getHistory(), req.query, Date.now(), tenants());
+        res.json(successResult(summary, 'History summary'));
+    })
+);
+
+// ---------------------------------------------------------------------------
+// GET /history/export (maps to GET /api/schedule/history/export)
+//
+// Fase 25 (D-16): CSV con los mismos filtros que la tabla y todas las filas,
+// sin paginar; UTF-8 con BOM y CRLF. El nombre del archivo lo arma csvFileName
+// con fechas ya validadas y listas cerradas, nunca con texto del usuario
+// (T-25-29). Lo pide public/js/panel/api.js (pedirCsv).
+// ---------------------------------------------------------------------------
+router.get(
+    '/history/export',
+    validate(historyRangeSchema),
+    asyncHandler(async (req, res) => {
+        const csv = historyToCsv(operationManager.getHistory(), req.query, Date.now(), tenants());
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="${csvFileName(req.query)}"`);
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(csv);
+    })
+);
+
+// ---------------------------------------------------------------------------
+// GET /history/:operationId (maps to GET /api/schedule/history/:operationId)
+//
+// Fase 25 (D-04, D-16): los registros completos (con pasos) de una ejecución,
+// el más reciente primero. Puede haber dos: el corte por tiempo y el final
+// real. Va DESPUÉS de /history/summary y /history/export (H-8).
+// ---------------------------------------------------------------------------
+router.get(
+    '/history/:operationId',
+    validate(historyDetailParamsSchema, 'params'),
+    asyncHandler(async (req, res) => {
+        const executions = findHistoryRecords(operationManager.getHistory(), req.params.operationId);
+        if (executions.length === 0) {
+            return res.status(404).json(errorResult(['Execution not found'], 'Not found'));
+        }
+        res.json(successResult({ executions, count: executions.length }, 'History record retrieved'));
     })
 );
 

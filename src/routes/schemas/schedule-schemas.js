@@ -4,6 +4,9 @@
  * Validates params/body for schedule endpoints. taskId is restricted to known
  * task IDs only. The force-release endpoint additionally accepts an optional
  * reason field in the request body (max 200 chars).
+ *
+ * Fase 25: los schemas del historial (consulta por rango y páginas, rango del
+ * resumen y del CSV, y el operationId del detalle).
  */
 
 const Joi = require('joi');
@@ -35,8 +38,52 @@ const forceReleaseBodySchema = Joi.object({
     reason: Joi.string().max(200).allow('', null).optional(),
 });
 
+// ---------------------------------------------------------------------------
+// GET /schedule/history (query) — fase 25, D-15
+// Todo es opcional y SIN valores por omisión: si Joi pusiera `page` por omisión,
+// una petición sin parámetros dejaría de verse vacía y perdería la forma de
+// siempre (las últimas 24 h). Las fechas son ISO (las calcula el panel en hora
+// de México); si viene `from`, `to` tiene que ser posterior. Listas cerradas
+// para origin y result, y topes para page y pageSize (T-25-27).
+// ---------------------------------------------------------------------------
+const historyQuerySchema = Joi.object({
+    from: Joi.date().iso(),
+    to: Joi.date().iso().when('from', {
+        is: Joi.exist(),
+        then: Joi.date().iso().greater(Joi.ref('from')),
+    }),
+    origin: Joi.string().valid('manual', 'cron'),
+    result: Joi.string().valid('ok', 'error'),
+    page: Joi.number().integer().min(1).max(1000),
+    pageSize: Joi.number().integer().min(1).max(50),
+});
+
+// ---------------------------------------------------------------------------
+// GET /schedule/history/summary y /schedule/history/export (query) — fase 25, D-16
+// El rango es obligatorio (`to` posterior a `from`); origin y result son
+// opcionales con las mismas listas. El resumen solo usa el rango.
+// ---------------------------------------------------------------------------
+const historyRangeSchema = Joi.object({
+    from: Joi.date().iso().required(),
+    to: Joi.date().iso().greater(Joi.ref('from')).required(),
+    origin: Joi.string().valid('manual', 'cron'),
+    result: Joi.string().valid('ok', 'error'),
+});
+
+// ---------------------------------------------------------------------------
+// GET /schedule/history/:operationId (params) — fase 25, D-16
+// Acepta los UUID de crypto.randomUUID() y los ids de prueba ('op-1', 'cron-B').
+// El id solo se compara contra los registros en memoria (T-25-28).
+// ---------------------------------------------------------------------------
+const historyDetailParamsSchema = Joi.object({
+    operationId: Joi.string().pattern(/^[A-Za-z0-9-]{1,64}$/).required(),
+});
+
 module.exports = {
     triggerSchema,
     forceReleaseParamsSchema,
     forceReleaseBodySchema,
+    historyQuerySchema,
+    historyRangeSchema,
+    historyDetailParamsSchema,
 };
