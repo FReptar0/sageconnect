@@ -317,3 +317,4 @@ Earlier context (Phase 20 execution notes): re-run `/gsd-execute-phase 20` in a 
 - Phase 20.3 inserted after Phase 20.2: Cross-system detection query (409 / portal existence) — deferred pendiente of 20.1/20.2, item #5 of the todo-junto August release; endpoint confirmed in repo swagger, self-contained (no Q3/CR-03/CR-04 dependency) (URGENT)
 - Phase 20.5 inserted after Phase 20: Q3 differentiated alerts (2026-05-20 client meeting): immediate PO failure alert + biweekly payment pending report (URGENT)
 - Phase 20.6 inserted after Phase 20.5: Cerrar CR-02 y CR-03 de la revision de codigo de la fase 20.5 — la variante de correo del reporte quincenal y la senalizacion real de entrega (URGENT)
+- Phase 25 added: Panel de ejecucion con historial real de corridas (2026-10-27, rama `feat/panel-ejecucion` desde `origin/master` `b0b40e7`; no se fusiona hasta instalar los reintentos en produccion)
