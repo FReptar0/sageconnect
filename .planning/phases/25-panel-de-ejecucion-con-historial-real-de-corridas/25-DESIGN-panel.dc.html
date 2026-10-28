@@ -1,0 +1,367 @@
+<!-- Diseño APROBADO del panel (lienzo «Pantallas SageConnect», pantalla «Panel del botón», 2026-10-27). Referencia visual para la fase 25: datos de ejemplo; el ajuste `estado` del bloque data-props muestra los 3 estados (Sincronizando, Listo, Con error). Formato .dc.html del lienzo: el markup y los estilos en línea son la referencia; no es código de producción. -->
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Panel del botón</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body { margin: 0; background: #EEF2F7; color: #0F172A; font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 14px; line-height: 1.45; }
+a { color: #1D4ED8; } a:hover { color: #1E3A8A; }
+button, input, select { font: inherit; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #93C5FD; outline-offset: 2px; }
+@keyframes avanza { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes pulso { 0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, .5); } 100% { box-shadow: 0 0 0 9px rgba(37, 99, 235, 0); } }
+@keyframes gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; background: #EEF2F7; color: #0F172A">
+
+  <header style="background: #FFFFFF; border-bottom: 1px solid #DCE3EC; padding: 8px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px">
+    <a href="#" style="display: flex; align-items: center; gap: 10px; color: #0F172A; text-decoration: none; font-weight: 700; font-size: 16px; min-height: 44px">
+      <span style="width: 30px; height: 30px; border-radius: 8px; background: #2563EB; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3"></path><path d="M4 13a8 8 0 0 0 14.9 3"></path><path d="M4 4v4h4"></path><path d="M20 20v-4h-4"></path></svg>
+      </span>
+      SageConnect
+    </a>
+    <nav aria-label="Secciones" style="display: flex; flex-wrap: wrap; gap: 4px">
+      <a href="#" aria-current="page" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px; background: #EFF6FF; color: #1D4ED8; font-weight: 700; text-decoration: none">Panel</a>
+      <a href="Ordenes.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px; color: #334155; font-weight: 500; text-decoration: none">Órdenes de compra</a>
+      <a href="Pagos.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px; color: #334155; font-weight: 500; text-decoration: none">Pagos</a>
+    </nav>
+    <div style="margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 13px; color: #475569; font-variant-numeric: tabular-nums">
+      <span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: #0F172A; color: #FFFFFF; font-size: 12px; font-weight: 700">Producción</span>
+      <span style="display: inline-flex; align-items: center; gap: 6px">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01"></path><path d="M7 16.5h.01"></path></svg>
+        ZCL-RDS-02
+      </span>
+      <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #16A34A"></span>En línea</span>
+      <span>{{ hora }}</span>
+      <button type="button" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid #DCE3EC; background: #FFFFFF; color: #0F172A; font-weight: 600; cursor: pointer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+        Soporte
+      </button>
+    </div>
+  </header>
+
+  <main style="max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 16px">
+      <div>
+        <h1 style="margin: 0; font-size: 22px; letter-spacing: -0.01em">Panel de ejecución</h1>
+        <p style="margin: 2px 0 0; color: #475569">El proceso corre solo cada 15 minutos. Con el botón lo corres en este momento.</p>
+      </div>
+      <span style="font-size: 13px; color: #475569">Empresa: <b style="color: #0F172A">COPDAT · Capstone Gold</b></span>
+    </div>
+
+    <section aria-label="Estado de la ejecución" style="background: #FFFFFF; border: 1px solid #DCE3EC; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 20px">
+
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 24px">
+        <sc-if value="{{ isRun }}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+            <h2 style="margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px"><span style="width: 11px; height: 11px; border-radius: 50%; background: #2563EB; animation: pulso 1.4s ease-out infinite"></span>Sincronizando · paso 4 de 8</h2>
+            <p style="margin: 0; color: #475569; font-variant-numeric: tabular-nums">Operación <span style="font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace; color: #0F172A">7f3c9a2e</span> · iniciada con el botón · 11:38:04 · lleva 1 min 14 s</p>
+          </div>
+          <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px">
+            <button type="button" disabled style="display: inline-flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 28px; border-radius: 12px; border: 1px solid #BFDBFE; background: #DBEAFE; color: #1D4ED8; font-size: 16px; font-weight: 700; cursor: not-allowed">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" style="animation: gira 1s linear infinite"><circle cx="12" cy="12" r="9" stroke-opacity="0.25"></circle><path d="M21 12a9 9 0 0 0-9-9"></path></svg>
+              Sincronizando…
+            </button>
+            <span style="font-size: 12px; color: #475569">El botón se habilita cuando termine.</span>
+          </div>
+        </sc-if>
+        <sc-if value="{{ isIdle }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+            <h2 style="margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px"><span style="width: 11px; height: 11px; border-radius: 50%; background: #16A34A"></span>Listo para ejecutar</h2>
+            <p style="margin: 0; color: #475569; font-variant-numeric: tabular-nums">Última ejecución 11:30:12 · automática · correcta en 2 min 18 s</p>
+          </div>
+          <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px">
+            <button type="button" style="display: inline-flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 28px; border-radius: 12px; border: 0; background: #2563EB; color: #FFFFFF; font-size: 16px; font-weight: 700; cursor: pointer">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z"></path></svg>
+              Ejecutar proceso ahora
+            </button>
+            <span style="font-size: 12px; color: #475569">Corre los mismos 8 pasos que la ejecución automática.</span>
+          </div>
+        </sc-if>
+        <sc-if value="{{ isErr }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+            <h2 style="margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px"><span style="width: 11px; height: 11px; border-radius: 50%; background: #DC2626"></span>La última ejecución terminó con error</h2>
+            <p style="margin: 0; color: #475569; font-variant-numeric: tabular-nums">Operación <span style="font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace; color: #0F172A">4d9e0b71</span> · automática · 11:45:02 · duró 5 min 51 s</p>
+          </div>
+          <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px">
+            <button type="button" style="display: inline-flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 28px; border-radius: 12px; border: 0; background: #2563EB; color: #FFFFFF; font-size: 16px; font-weight: 700; cursor: pointer">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z"></path></svg>
+              Ejecutar de nuevo
+            </button>
+            <span style="font-size: 12px; color: #475569">O espera la automática de las 12:00.</span>
+          </div>
+        </sc-if>
+      </div>
+
+      <sc-if value="{{ isErr }}" hint-placeholder-val="{{ false }}">
+        <div role="alert" style="display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: #FEF2F2; border: 1px solid #FECACA; color: #7F1D1D">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B91C1C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><path d="M12 3l9.5 17h-19z"></path><path d="M12 10v4"></path><path d="M12 17.5v.5"></path></svg>
+          <div><b>Paso 2 de 8, Facturas: el portal no respondió en 300 s.</b> Los pasos 3 a 7 de COPDAT no corrieron; el registro en Sage sí. La siguiente ejecución vuelve a correr todos los pasos.</div>
+        </div>
+      </sc-if>
+
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px">
+          <h3 style="margin: 0; font-size: 15px">Pasos de la ejecución</h3>
+          <span style="font-size: 13px; color: #475569; font-variant-numeric: tabular-nums">{{ pasosResumen }}</span>
+        </div>
+        <div role="list" aria-label="Pasos de la ejecución" style="display: flex; flex-wrap: wrap; gap: 14px 10px">
+          <sc-for list="{{ pasos }}" as="p" hint-placeholder-count="8">
+            <div role="listitem" title="{{ p.interno }}" style="flex: 1 1 128px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+              <div style="height: 12px; border-radius: 6px; background: {{ p.fondo }}; background-size: {{ p.tam }}; animation: {{ p.anim }}"></div>
+              <div style="font-size: 13px; font-weight: 600; color: {{ p.color }}">{{ p.nombre }}</div>
+              <div style="font-size: 12px; color: #475569; font-variant-numeric: tabular-nums">{{ p.sub }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 12px">
+        <div style="flex: 1 1 220px; min-width: 0; padding: 12px 14px; border-radius: 10px; background: #F8FAFC; border: 1px solid #E5EAF1">
+          <div style="font-size: 12px; color: #475569">Próxima automática</div>
+          <div style="font-weight: 600; font-variant-numeric: tabular-nums">{{ proxima }}</div>
+        </div>
+        <div style="flex: 1 1 220px; min-width: 0; padding: 12px 14px; border-radius: 10px; background: #F8FAFC; border: 1px solid #E5EAF1">
+          <div style="font-size: 12px; color: #475569">Última correcta</div>
+          <div style="font-weight: 600; font-variant-numeric: tabular-nums">11:30:12 · 2 min 18 s</div>
+        </div>
+        <div style="flex: 1 1 220px; min-width: 0; padding: 12px 14px; border-radius: 10px; background: #F8FAFC; border: 1px solid #E5EAF1">
+          <div style="font-size: 12px; color: #475569">Último error</div>
+          <div style="font-weight: 600; font-variant-numeric: tabular-nums">{{ ultimoError }}</div>
+        </div>
+        <div style="flex: 1 1 220px; min-width: 0; padding: 12px 14px; border-radius: 10px; background: #F8FAFC; border: 1px solid #E5EAF1">
+          <div style="font-size: 12px; color: #475569">Servicio de Windows</div>
+          <div style="font-weight: 600; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #16A34A"></span>En ejecución · desde 27/10 12:31</div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="Resumen de hoy" style="display: flex; flex-wrap: wrap; gap: 12px">
+      <div style="flex: 1 1 200px; min-width: 0; background: #FFFFFF; border: 1px solid #DCE3EC; border-radius: 12px; padding: 14px 16px">
+        <div style="font-size: 12px; color: #475569">Ejecuciones hoy</div>
+        <div style="font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums">{{ ejecHoy }}</div>
+      </div>
+      <div style="flex: 1 1 200px; min-width: 0; background: #FFFFFF; border: 1px solid #DCE3EC; border-radius: 12px; padding: 14px 16px">
+        <div style="font-size: 12px; color: #475569">Correctas</div>
+        <div style="font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: #166534">48</div>
+      </div>
+      <div style="flex: 1 1 200px; min-width: 0; background: #FFFFFF; border: 1px solid #DCE3EC; border-radius: 12px; padding: 14px 16px">
+        <div style="font-size: 12px; color: #475569">Con error</div>
+        <div style="font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: #B91C1C">{{ conError }}</div>
+      </div>
+      <div style="flex: 1 1 200px; min-width: 0; background: #FFFFFF; border: 1px solid #DCE3EC; border-radius: 12px; padding: 14px 16px">
+        <div style="font-size: 12px; color: #475569">Duración promedio</div>
+        <div style="font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums">2 min 08 s</div>
+      </div>
+    </section>
+
+    <section aria-label="Historial de ejecuciones" style="background: #FFFFFF; border: 1px solid #DCE3EC; border-radius: 14px; overflow: hidden">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px">
+        <h3 style="margin: 0; font-size: 15px">Historial de ejecuciones</h3>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+          <div role="group" aria-label="Filtrar historial" style="display: flex; flex-wrap: wrap; gap: 6px">
+            <button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid #0F172A; background: #0F172A; color: #FFFFFF; font-size: 13px; font-weight: 600; cursor: pointer">Todas</button>
+            <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid #DCE3EC; background: #FFFFFF; color: #0F172A; font-size: 13px; cursor: pointer">Botón</button>
+            <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid #DCE3EC; background: #FFFFFF; color: #0F172A; font-size: 13px; cursor: pointer">Automáticas</button>
+            <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid #DCE3EC; background: #FFFFFF; color: #0F172A; font-size: 13px; cursor: pointer">Con error</button>
+          </div>
+          <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #475569">Día
+            <select style="min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid #DCE3EC; background: #FFFFFF; color: #0F172A">
+              <option>Hoy, 27/10</option>
+              <option>Ayer, 26/10</option>
+              <option>Últimos 7 días</option>
+            </select>
+          </label>
+          <button type="button" style="display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid #DCE3EC; background: #FFFFFF; color: #0F172A; font-size: 13px; font-weight: 600; cursor: pointer">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"></path><path d="M7 11l5 5 5-5"></path><path d="M4 20h16"></path></svg>
+            Exportar CSV
+          </button>
+        </div>
+      </div>
+      <div style="overflow-x: auto">
+        <table style="width: 100%; min-width: 920px; border-collapse: collapse; font-variant-numeric: tabular-nums">
+          <thead>
+            <tr style="background: #F8FAFC">
+              <th scope="col" style="text-align: left; font-size: 12px; font-weight: 600; color: #475569; padding: 10px 16px; border-top: 1px solid #DCE3EC; border-bottom: 1px solid #DCE3EC">Inicio</th>
+              <th scope="col" style="text-align: left; font-size: 12px; font-weight: 600; color: #475569; padding: 10px 16px; border-top: 1px solid #DCE3EC; border-bottom: 1px solid #DCE3EC">Origen</th>
+              <th scope="col" style="text-align: left; font-size: 12px; font-weight: 600; color: #475569; padding: 10px 16px; border-top: 1px solid #DCE3EC; border-bottom: 1px solid #DCE3EC">Duración</th>
+              <th scope="col" style="text-align: left; font-size: 12px; font-weight: 600; color: #475569; padding: 10px 16px; border-top: 1px solid #DCE3EC; border-bottom: 1px solid #DCE3EC">Pasos</th>
+              <th scope="col" style="text-align: left; font-size: 12px; font-weight: 600; color: #475569; padding: 10px 16px; border-top: 1px solid #DCE3EC; border-bottom: 1px solid #DCE3EC">Resultado</th>
+              <th scope="col" style="text-align: left; font-size: 12px; font-weight: 600; color: #475569; padding: 10px 16px; border-top: 1px solid #DCE3EC; border-bottom: 1px solid #DCE3EC">Operación</th>
+              <th scope="col" style="text-align: left; font-size: 12px; font-weight: 600; color: #475569; padding: 10px 16px; border-top: 1px solid #DCE3EC; border-bottom: 1px solid #DCE3EC">Detalle</th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{ filas }}" as="r" hint-placeholder-count="10">
+              <tr>
+                <td style="padding: 11px 16px; border-bottom: 1px solid #EEF2F7; white-space: nowrap">{{ r.hora }}</td>
+                <td style="padding: 11px 16px; border-bottom: 1px solid #EEF2F7; white-space: nowrap">{{ r.origen }}</td>
+                <td style="padding: 11px 16px; border-bottom: 1px solid #EEF2F7; white-space: nowrap">{{ r.duracion }}</td>
+                <td style="padding: 11px 16px; border-bottom: 1px solid #EEF2F7; white-space: nowrap">{{ r.pasos }}</td>
+                <td style="padding: 11px 16px; border-bottom: 1px solid #EEF2F7; white-space: nowrap">
+                  <span style="display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{ r.fondo }}; color: {{ r.tinta }}"><span style="width: 6px; height: 6px; border-radius: 50%; background: currentColor"></span>{{ r.resultado }}</span>
+                </td>
+                <td style="padding: 11px 16px; border-bottom: 1px solid #EEF2F7; white-space: nowrap; font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 13px">{{ r.op }}</td>
+                <td style="padding: 11px 16px; border-bottom: 1px solid #EEF2F7; white-space: nowrap; color: #475569">{{ r.detalle }}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; color: #475569; font-size: 13px; font-variant-numeric: tabular-nums">
+        <span>{{ rango }}</span>
+        <nav aria-label="Páginas del historial" style="display: flex; gap: 4px">
+          <button type="button" aria-label="Página anterior" disabled style="min-width: 44px; height: 44px; border-radius: 10px; border: 1px solid #DCE3EC; background: #F8FAFC; color: #94A3B8; cursor: not-allowed">‹</button>
+          <button type="button" aria-current="page" style="min-width: 44px; height: 44px; border-radius: 10px; border: 1px solid #2563EB; background: #2563EB; color: #FFFFFF; font-weight: 700; cursor: pointer">1</button>
+          <button type="button" style="min-width: 44px; height: 44px; border-radius: 10px; border: 1px solid #DCE3EC; background: #FFFFFF; color: #0F172A; cursor: pointer">2</button>
+          <button type="button" style="min-width: 44px; height: 44px; border-radius: 10px; border: 1px solid #DCE3EC; background: #FFFFFF; color: #0F172A; cursor: pointer">3</button>
+          <button type="button" style="min-width: 44px; height: 44px; border-radius: 10px; border: 1px solid #DCE3EC; background: #FFFFFF; color: #0F172A; cursor: pointer">4</button>
+          <button type="button" style="min-width: 44px; height: 44px; border-radius: 10px; border: 1px solid #DCE3EC; background: #FFFFFF; color: #0F172A; cursor: pointer">5</button>
+          <button type="button" aria-label="Página siguiente" style="min-width: 44px; height: 44px; border-radius: 10px; border: 1px solid #DCE3EC; background: #FFFFFF; color: #0F172A; cursor: pointer">›</button>
+        </nav>
+      </div>
+    </section>
+
+    <footer style="display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 4px; color: #475569; font-size: 12px; font-variant-numeric: tabular-nums">
+      <span>SageConnect 3.0.0 · build a7f315f</span>
+      <span>Servidor ZCL-RDS-02</span>
+      <span>Portal: producción</span>
+      <span>Sage 300: COPDAT</span>
+      <span>Hora del servidor {{ hora }} (UTC−06:00)</span>
+      <span>Actualizado hace 3 s</span>
+    </footer>
+  </main>
+
+  <div aria-live="polite" style="position: absolute; top: 76px; right: 24px; width: 380px; max-width: calc(100% - 32px); display: flex; flex-direction: column; gap: 10px">
+    <sc-if value="{{ isRun }}" hint-placeholder-val="{{ true }}">
+      <div role="status" style="background: #FFFFFF; border: 1px solid #BFDBFE; border-radius: 12px; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14); overflow: hidden">
+        <div style="display: flex; gap: 12px; padding: 12px 14px">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5"></path><path d="M12 8v.5"></path></svg>
+          <div style="flex: 1; min-width: 0">
+            <div style="font-weight: 700">Ejecución iniciada</div>
+            <div style="color: #475569; font-size: 13px">Operación 7f3c9a2e. Te aviso aquí cuando termine.</div>
+          </div>
+          <button type="button" aria-label="Cerrar aviso" style="flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #475569; cursor: pointer">✕</button>
+        </div>
+        <div style="height: 3px; background: #DBEAFE"><div style="width: 62%; height: 3px; background: #2563EB"></div></div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ isIdle }}" hint-placeholder-val="{{ false }}">
+      <div role="status" style="background: #FFFFFF; border: 1px solid #BBF7D0; border-radius: 12px; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14); overflow: hidden">
+        <div style="display: flex; gap: 12px; padding: 12px 14px">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l2.5 2.5L16 9.5"></path></svg>
+          <div style="flex: 1; min-width: 0">
+            <div style="font-weight: 700">Ejecución terminada sin errores</div>
+            <div style="color: #475569; font-size: 13px">Operación b41d07c3 · 8 de 8 pasos en 2 min 18 s.</div>
+          </div>
+          <button type="button" aria-label="Cerrar aviso" style="flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #475569; cursor: pointer">✕</button>
+        </div>
+        <div style="height: 3px; background: #DCFCE7"><div style="width: 40%; height: 3px; background: #16A34A"></div></div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ isErr }}" hint-placeholder-val="{{ false }}">
+      <div role="alert" style="background: #FFFFFF; border: 1px solid #FECACA; border-radius: 12px; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14); overflow: hidden">
+        <div style="display: flex; gap: 12px; padding: 12px 14px">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B91C1C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M9 9l6 6"></path><path d="M15 9l-6 6"></path></svg>
+          <div style="flex: 1; min-width: 0">
+            <div style="font-weight: 700">La ejecución terminó con error</div>
+            <div style="color: #475569; font-size: 13px">Operación 4d9e0b71 · Facturas: el portal no respondió en 300 s.</div>
+          </div>
+          <button type="button" aria-label="Cerrar aviso" style="flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #475569; cursor: pointer">✕</button>
+        </div>
+      </div>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"estado":{"editor":"enum","options":["Sincronizando","Listo","Con error"],"default":"Sincronizando"},"$preview":{"width":1440,"height":1320}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var estado = this.props.estado ?? 'Sincronizando';
+    var isRun = estado === 'Sincronizando';
+    var isErr = estado === 'Con error';
+    var isIdle = !isRun && !isErr;
+
+    var OK = { fondo: '#16A34A', tam: '100% 100%', anim: 'none', color: '#0F172A' };
+    var PEND = { fondo: '#E2E8F0', tam: '100% 100%', anim: 'none', color: '#475569' };
+    var RUN = { fondo: 'linear-gradient(90deg, #2563EB 0 50%, #BFDBFE 50% 100%)', tam: '200% 100%', anim: 'avanza 1.6s linear infinite', color: '#1D4ED8' };
+    var ERR = { fondo: '#DC2626', tam: '100% 100%', anim: 'none', color: '#B91C1C' };
+    var SKIP = { fondo: 'repeating-linear-gradient(45deg, #CBD5E1 0 5px, #F1F5F9 5px 10px)', tam: '100% 100%', anim: 'none', color: '#475569' };
+    var base = [
+      ['Proveedores', 'buildProviders', '3 s'],
+      ['Facturas', 'downloadCFDI', '41 s'],
+      ['Complementos', 'checkPayments', '12 s'],
+      ['Pagos', 'uploadPayments', '14 s'],
+      ['OC nuevas', 'createPurchaseOrders', '22 s'],
+      ['Cambios en OC', 'processOrderChanges', '9 s'],
+      ['Cierre de OC', 'closePurchaseOrders', '6 s'],
+      ['Registro en Sage', 'ImportaFacturasFocaltec', '31 s']
+    ];
+    var pasos = base.map(function (b, i) {
+      var s = OK;
+      var sub = b[2];
+      if (isRun) {
+        if (i === 3) { s = RUN; sub = 'En curso · 18 s'; }
+        else if (i > 3) { s = PEND; sub = 'Pendiente'; }
+      } else if (isErr && i === 1) {
+        s = ERR; sub = 'Error · sin respuesta en 300 s';
+      } else if (isErr && i > 1 && i < 7) {
+        s = SKIP; sub = 'No corrió';
+      }
+      return Object.assign({ nombre: b[0], interno: b[1], sub: sub }, s);
+    });
+
+    var CORRECTA = { resultado: 'Correcta', fondo: '#DCFCE7', tinta: '#166534' };
+    var CONERROR = { resultado: 'Con error', fondo: '#FEE2E2', tinta: '#B91C1C' };
+    var ENCURSO = { resultado: 'En curso', fondo: '#DBEAFE', tinta: '#1D4ED8' };
+    var fila = function (hora, origen, duracion, pasosTxt, tipo, op, detalle) {
+      return Object.assign({ hora: hora, origen: origen, duracion: duracion, pasos: pasosTxt, op: op, detalle: detalle }, tipo);
+    };
+    var historial = [
+      fila('11:30:12', 'Automática', '2 min 18 s', '8 de 8', CORRECTA, 'b41d07c3', '—'),
+      fila('11:24:41', 'Botón', '1 min 02 s', '8 de 8', CORRECTA, 'e9a2f610', '—'),
+      fila('11:15:02', 'Automática', '2 min 05 s', '8 de 8', CORRECTA, '5c8e13ab', '—'),
+      fila('11:00:03', 'Automática', '2 min 11 s', '8 de 8', CORRECTA, '91f4d2e7', '—'),
+      fila('10:45:02', 'Automática', '1 min 58 s', '8 de 8', CORRECTA, '3ad7b915', '—'),
+      fila('10:30:04', 'Automática', '2 min 22 s', '8 de 8', CORRECTA, 'c07e66a1', '—'),
+      fila('10:12:55', 'Botón', '1 min 47 s', '8 de 8', CORRECTA, '7b2c8f30', '—'),
+      fila('07:30:02', 'Automática', '2 min 09 s', '8 de 8', CORRECTA, '0e5a9c44', '—'),
+      fila('07:15:02', 'Automática', '5 min 51 s', '2 de 8', CONERROR, '2b7e90c1', 'Facturas: el portal no respondió en 300 s'),
+      fila('07:00:03', 'Automática', '2 min 03 s', '8 de 8', CORRECTA, '6f1b3d28', '—')
+    ];
+    var filas = historial;
+    if (isRun) {
+      filas = [fila('11:38:04', 'Botón', '1 min 14 s', '3 de 8', ENCURSO, '7f3c9a2e', 'Paso 4 de 8: Pagos')].concat(historial);
+    } else if (isErr) {
+      filas = [fila('11:45:02', 'Automática', '5 min 51 s', '2 de 8', CONERROR, '4d9e0b71', 'Facturas: el portal no respondió en 300 s')].concat(historial);
+    }
+
+    return {
+      isRun: isRun,
+      isIdle: isIdle,
+      isErr: isErr,
+      pasos: pasos,
+      pasosResumen: isRun ? 'Paso 4 de 8 · lleva 1 min 14 s' : (isErr ? '2 de 8 correctos · 1 con error · 5 no corrieron' : '8 de 8 correctos · 2 min 18 s'),
+      filas: filas.slice(0, 10),
+      rango: isIdle ? '1–10 de 49' : '1–10 de 50',
+      hora: isErr ? '11:52:10' : (isRun ? '11:39:18' : '11:39:40'),
+      proxima: isErr ? '12:00:00 · en 8 min' : '11:45:00 · en 6 min',
+      ultimoError: isErr ? '11:45:02 · Facturas sin respuesta' : '07:15:02 · Facturas sin respuesta',
+      ejecHoy: isIdle ? '49' : '50',
+      conError: isErr ? '2' : '1'
+    };
+  }
+}
+</script>
+</body>
+</html>
