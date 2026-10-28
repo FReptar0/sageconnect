@@ -54,6 +54,8 @@ const mockOperationManager = {
     emitProgress: jest.fn(),
     on: jest.fn(),
     removeAllListeners: jest.fn(),
+    // fase 25: src/index.js llama initHistory() antes de startServer (preparación, sin aserción nueva).
+    initHistory: jest.fn(),
 };
 jest.mock('../../src/services/OperationManager', () => mockOperationManager);
 
