@@ -5,15 +5,28 @@
  * - Per-operation-type locks (prevents concurrent same-type execution)
  * - Global 'background-cycle' lock (blocks ALL manual triggers while cron runs)
  * - EventEmitter-based progress events (for SSE streaming)
- * - Bounded execution history ring buffer (max 100 entries)
+ * - Execution history: 7 días después de initHistory(), tope de 2,000; persistido
+ *   bajo LOG_PATH; addHistory nunca lanza (fase 25, D-12/D-13/D-14b)
  *
  * Usage: const operationManager = require('./services/OperationManager');
  */
 
 const { EventEmitter } = require('events');
+const path = require('path');
 const config = require('../config');
+const { logGenerator } = require('../utils/LogGenerator');
+const {
+    HISTORY_FILE_NAME,
+    enrichHistoryRecord,
+    pruneHistory,
+    capHistory,
+    loadHistoryFile,
+    saveHistoryFile,
+} = require('../utils/HistoryStore');
 
-const MAX_HISTORY = 100;
+const LOG_FILE = 'OperationManager';
+// Fotos de pasos de operaciones ya soltadas (D-14c): cubren el orden releaseLock → addHistory.
+const MAX_RELEASED_SNAPSHOTS = 4;
 
 class OperationManager extends EventEmitter {
     constructor() {
@@ -22,6 +35,16 @@ class OperationManager extends EventEmitter {
         this.locks = new Map();
         /** @type {Array<Object>} */
         this.history = [];
+        /**
+         * operationId → { stepProgress, source } de las últimas operaciones soltadas.
+         * Tope MAX_RELEASED_SNAPSHOTS (las más viejas salen al agregar); _reset() la limpia.
+         * @type {Map<string, { stepProgress: Array<Object>, source?: string }>}
+         */
+        this._releasedSteps = new Map();
+        /** Ruta del archivo del historial; null hasta initHistory(). */
+        this._historyFile = null;
+        /** true después de initHistory(): activa la poda por 7 días. */
+        this._historyActive = false;
         this.setMaxListeners(20);
     }
 
@@ -32,9 +55,11 @@ class OperationManager extends EventEmitter {
      *
      * @param {string} operationType - e.g. 'payment-reconciliation', 'po-upload', 'background-cycle'
      * @param {string} operationId - unique ID for this operation run
+     * @param {{ source?: 'manual'|'cron' }} [options] - origen (D-10); opcional y aditivo:
+     *   con dos argumentos el slot queda idéntico al de siempre
      * @returns {boolean} true if lock acquired, false if blocked
      */
-    acquireLock(operationType, operationId) {
+    acquireLock(operationType, operationId, options) {
         // Global lock: if background-cycle is held, block everything else
         if (this.locks.has('background-cycle') && operationType !== 'background-cycle') {
             return false;
@@ -45,27 +70,87 @@ class OperationManager extends EventEmitter {
             return false;
         }
 
-        this.locks.set(operationType, {
+        const slot = {
             operationId,
             startedAt: new Date().toISOString(),
             stepProgress: [],
             timeoutHandle: setTimeout(() => this._fireTimeout(operationType), config.schedule.lockTimeoutMs),
-        });
+        };
+        if (options && (options.source === 'manual' || options.source === 'cron')) {
+            slot.source = options.source;
+        }
+        this.locks.set(operationType, slot);
 
         return true;
     }
 
     /**
-     * Release a per-operation-type lock. Discards stepProgress (volatile by design — see Phase 17 D-01).
+     * Release a per-operation-type lock.
+     * Guarda una foto de stepProgress y source por operationId (fase 25, D-14c) para que
+     * un addHistory posterior arme el registro con sus pasos; el slot se borra igual.
      * Cancels the auto-release timer (REC-01 / D-01) BEFORE deleting the slot to prevent fire-after-release.
      * @param {string} operationType
      */
     releaseLock(operationType) {
         const slot = this.locks.get(operationType);
+        if (slot) {
+            this._rememberSteps(slot);
+        }
         if (slot && slot.timeoutHandle) {
             clearTimeout(slot.timeoutHandle);
         }
         this.locks.delete(operationType);
+    }
+
+    /**
+     * Foto de los pasos de un slot que se suelta, por operationId. Tope MAX_RELEASED_SNAPSHOTS.
+     * @private
+     * @param {Object} slot
+     */
+    _rememberSteps(slot) {
+        if (typeof slot.operationId !== 'string') return;
+        this._releasedSteps.delete(slot.operationId);
+        this._releasedSteps.set(slot.operationId, {
+            stepProgress: slot.stepProgress.map((entry) => ({ ...entry })),
+            source: slot.source,
+        });
+        while (this._releasedSteps.size > MAX_RELEASED_SNAPSHOTS) {
+            this._releasedSteps.delete(this._releasedSteps.keys().next().value);
+        }
+    }
+
+    /**
+     * Pasos de una operación por operationId (nunca por tipo de candado, D-14c):
+     * el slot vivo con ese operationId o la foto guardada al soltarlo.
+     * @private
+     * @param {string} operationId
+     * @returns {{ stepProgress: Array<Object>, source?: string }|null}
+     */
+    _findSteps(operationId) {
+        if (typeof operationId !== 'string') return null;
+        for (const slot of this.locks.values()) {
+            if (slot.operationId === operationId) {
+                return { stepProgress: slot.stepProgress, source: slot.source };
+            }
+        }
+        return this._releasedSteps.get(operationId) || null;
+    }
+
+    /** @private */
+    _tenants() {
+        return config.portal && Array.isArray(config.portal.tenants) ? config.portal.tenants : [];
+    }
+
+    /**
+     * logGenerator que nunca lanza: un fallo de bitácora tampoco puede romper un llamador.
+     * @private
+     */
+    _log(level, message) {
+        try {
+            logGenerator(LOG_FILE, level, message);
+        } catch (_err) {
+            // sin bitácora no hay a dónde reportar
+        }
     }
 
     /**
@@ -177,14 +262,72 @@ class OperationManager extends EventEmitter {
     }
 
     /**
-     * Add a record to execution history. Ring buffer: oldest evicted beyond MAX_HISTORY.
+     * Add a record to execution history. Nunca lanza.
+     * El registro se arma con los pasos de su operationId (D-08, D-09). Sin initHistory():
+     * solo memoria con tope de 2,000. Después de initHistory(): 7 días y tope de 2,000,
+     * persistido bajo LOG_PATH; si la escritura falla, warn y el registro queda en memoria.
      *
      * @param {Object} record - { taskId, operationId, startedAt, finishedAt, success, errors, summary }
      */
     addHistory(record) {
-        this.history.push(record);
-        if (this.history.length > MAX_HISTORY) {
-            this.history.shift();
+        try {
+            let entry = record;
+            try {
+                entry = enrichHistoryRecord(record, this._findSteps(record && record.operationId), this._tenants());
+            } catch (err) {
+                entry = record;
+                this._log('warn', `[HISTORY] enrich-failed operationId=${record && record.operationId} err=${err && err.message}`);
+            }
+            this.history.push(entry);
+            this.history = this._historyActive ? pruneHistory(this.history, Date.now()) : capHistory(this.history);
+            if (this._historyFile) {
+                try {
+                    saveHistoryFile(this._historyFile, this.history);
+                } catch (err) {
+                    const reason = (err && (err.code || err.message)) || String(err);
+                    this._log('warn', `[HISTORY] write-failed path=${this._historyFile} err=${reason}; el registro queda en memoria`);
+                }
+            }
+        } catch (err) {
+            this._log('warn', `[HISTORY] add-failed err=${err && err.message}`);
+        }
+    }
+
+    /**
+     * Activa el historial persistente: lo carga de <LOG_PATH>/historial-ejecuciones.json
+     * (ruta fija en código), poda a 7 días y tope de 2,000. Idempotente; nunca lanza.
+     * Lo llama el arranque del servicio (25-06); el módulo nunca lee disco al cargarse.
+     */
+    initHistory() {
+        try {
+            if (this._historyActive) return;
+            this._historyActive = true;
+            if (!config.paths || !config.paths.logs) {
+                this._log('warn', '[HISTORY] LOG_PATH sin configurar: historial solo en memoria');
+                this.history = pruneHistory(this.history, Date.now());
+                return;
+            }
+            this._historyFile = path.join(config.paths.logs, HISTORY_FILE_NAME);
+            const loaded = loadHistoryFile(this._historyFile, Date.now());
+            this.history = pruneHistory([...loaded.records, ...this.history], Date.now());
+            if (loaded.status === 'loaded') {
+                this._log('info', `[HISTORY] load path=${this._historyFile} registros=${loaded.records.length} descartados=${loaded.dropped}`);
+                if (loaded.dropped > 0) {
+                    try {
+                        saveHistoryFile(this._historyFile, this.history);
+                    } catch (err) {
+                        const reason = (err && (err.code || err.message)) || String(err);
+                        this._log('warn', `[HISTORY] write-failed path=${this._historyFile} err=${reason}; el registro queda en memoria`);
+                    }
+                }
+            } else if (loaded.status === 'missing') {
+                this._log('info', `[HISTORY] load path=${this._historyFile} sin archivo previo; historial vacío`);
+            } else {
+                const motivo = loaded.status === 'too-large' ? 'demasiado-grande' : 'ilegible';
+                this._log('warn', `[HISTORY] load-failed path=${this._historyFile} motivo=${motivo}; historial vacío`);
+            }
+        } catch (err) {
+            this._log('warn', `[HISTORY] load-failed err=${err && err.message}; historial solo en memoria`);
         }
     }
 
@@ -214,6 +357,9 @@ class OperationManager extends EventEmitter {
         }
         this.locks.clear();
         this.history = [];
+        this._releasedSteps.clear();
+        this._historyFile = null;
+        this._historyActive = false;
         this.removeAllListeners();
     }
 }
