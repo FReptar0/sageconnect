@@ -211,11 +211,12 @@ git update-index --skip-worktree .env
 
 ## Web Dashboard
 
-Once `npm start` is running, visit `http://localhost:3030/`. The root redirects to `/schedule.html`.
+Once `npm start` is running, visit `http://localhost:3030/`. The root redirects to `/ejecucion.html` (execution panel).
 
 | Page | Purpose |
 |------|---------|
-| `/schedule.html` | Home. Cron schedule, last/next run, "Operación en curso" card with 5s polling + 1s heartbeat ticker, manual "Ejecutar Ahora" and "Forzar liberación" (when stuck). |
+| `/ejecucion.html` | Home. Execution panel: live steps, result by steps, origin, 7-day history with CSV export. |
+| `/schedule.html` | Cron schedule, last/next run, "Operación en curso" card with 5s polling + 1s heartbeat ticker, manual "Ejecutar Ahora" and "Forzar liberación" (when stuck). |
 | `/payments.html` | Payment reconciliation audit, drill-down on the 5 classification categories. |
 | `/pos.html` | Purchase-order diagnostics, "Cambiar Estado OC" (Abierta/Cerrada/Cancelada/Generada). |
 | `/logs.html` | Per-date, per-process log viewer (winston files surfaced via the dashboard API). |

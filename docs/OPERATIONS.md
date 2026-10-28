@@ -34,7 +34,8 @@ The service runs as a Windows service named `SageConnect` under [Servy](https://
 
 | Page | What it shows | When to use it |
 |------|---------------|----------------|
-| `/schedule.html` | Cron schedule, last/next run, "Operación en curso" card with 5 s polling + 1 s heartbeat, "Ejecutar Ahora", "Forzar liberación". | Default landing page. Glance at the card to see if a cycle is mid-flight. |
+| `/ejecucion.html` | Execution panel: live steps, result by steps, origin, 7-day history. | Landing page: `/` redirects here. |
+| `/schedule.html` | Cron schedule, last/next run, "Operación en curso" card with 5 s polling + 1 s heartbeat, "Ejecutar Ahora", "Forzar liberación". | Glance at the card to see if a cycle is mid-flight. |
 | `/payments.html` | Payment reconciliation audit, 5-category drill-down. | When the AP team asks "why didn't payment X land in the portal?". |
 | `/pos.html` | Purchase-order diagnostics, "Cambiar Estado OC" form (Abierta / Cerrada / Cancelada / Generada). | When a buyer needs an OC re-opened or cancelled in the portal. |
 | `/logs.html` | Per-date, per-process winston logs. | First stop when something looks wrong — `ForResponse.log`, `CronScheduler.log`, `ChildProcess.log` are the most informative. |

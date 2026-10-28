@@ -77,7 +77,7 @@ El servidor se inició correctamente en el puerto 3030
 
 Then visit:
 
-- `http://localhost:3030/` — redirects to `/schedule.html`.
+- `http://localhost:3030/` — redirects to `/ejecucion.html` (execution panel).
 - `http://localhost:3030/api/system/health` — should return `{"status":"ok",...}`.
 
 If you set `CRON_SCHEDULE=*/2 * * * *` you'll see the first cycle fire within two minutes; otherwise the default `*/15` waits up to 15 min. The dashboard's "Operación en curso" card is the visual confirmation that the cycle is running.

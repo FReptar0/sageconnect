@@ -129,7 +129,7 @@ Despues de completar el cutover, verificar cada uno de estos puntos:
 |-------------|---------------|-------------------|
 | Servicio corriendo | `Get-Service SageConnect` | Status: Running |
 | Health check | `http://localhost:3030/api/system/health` | `{ "status": "ok", "uptime": ... }` |
-| Dashboard web | `http://localhost:3030` | Pagina de programacion visible |
+| Dashboard web | `http://localhost:3030` | Panel de ejecucion visible |
 | Programacion de tareas | `http://localhost:3030/schedule.html` | Proxima ejecucion programada visible |
 | Logs del servicio | `Get-Content E:\sageconnect-dist\logs\servy-stdout.log -Tail 20` | Mensajes de inicio del servidor |
 
