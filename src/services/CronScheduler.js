@@ -65,7 +65,8 @@ function initScheduler() {
             let errors = [];
 
             // Safety net: acquire lock before running (noOverlap should prevent concurrent, but belt-and-suspenders)
-            const locked = operationManager.acquireLock('background-cycle', operationId);
+            // D-10 (fase 25): el origen viaja con el candado; OperationManager lo copia al registro.
+            const locked = operationManager.acquireLock('background-cycle', operationId, { source: 'cron' });
             if (!locked) {
                 logGenerator(LOG_FILE, 'warn', `[OVERLAP] background-cycle lock not acquired for ${operationId} -- skipping`);
                 return;
