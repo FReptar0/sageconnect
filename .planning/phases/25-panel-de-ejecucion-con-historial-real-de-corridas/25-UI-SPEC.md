@@ -837,7 +837,7 @@ Para el planner y el executor. Todas salen del código actual o de decisiones bl
 2. **No cargar `public/js/shared.js` en esta página.** Su `apiCall()` llama a `showToast()` ante una falla de red, y `showToast()` usa `bootstrap.Toast`, que deja de existir aquí: lanzaría `ReferenceError` en el peor momento. Además pesa 14,367 bytes del presupuesto. El panel tiene su propio `fetch` que replica `resolveApiKey()` (primero `<meta name="x-app-key">`, después `localStorage` `sageconnect_api_key`) y manda sus fallas a los avisos del panel.
 3. **La llave depende de un `</head>` literal.** `serveHtmlWithKey()` inyecta `<meta name="x-app-key">` antes de `</head>`; el cascarón HTML debe conservarlo escrito tal cual o el disparo responde 401.
 4. **Import map.** `hooks.module.js` (10.29.8) importa `"preact"` con especificador desnudo. Se resuelve con `<script type="importmap">` antes del primer módulo, sin editar el archivo copiado (su SHA-256 debe seguir igual al registrado, D-01). htm se ata con `htm.bind(h)`.
-5. **Presupuesto de 80 KB** (contado como 80,000 bytes, sin comprimir; los archivos de licencia no cuentan porque la página no los carga; en esta tabla, 1 KB = 1,000 bytes):
+5. **Presupuesto de 90 KB** (contado como 90,000 bytes, sin comprimir; los archivos de licencia no cuentan porque la página no los carga; en esta tabla, 1 KB = 1,000 bytes):
 
 | Parte | Presupuesto |
 |-------|-------------|
@@ -845,9 +845,11 @@ Para el planner y el executor. Todas salen del código actual o de decisiones bl
 | CSS propio (tokens + componentes) | ≤ 14 KB |
 | JS propio del panel (componentes, estado, formatos, motivos, iconos) | ≤ 38 KB |
 | Librería copiada (Preact 10.29.8: 11,693 + 3,647; htm 3.1.1: 1,207 bytes) | 16,547 bytes medidos |
-| **Total** | **≤ 72,547 bytes** (7,453 bytes de margen bajo 80,000) |
+| **Total** | **≤ 72,547 bytes** (17,453 bytes de margen bajo 90,000) |
 
-Reasignado el 2026-10-28 por decisión de Yahir (checkpoint de 25-08): los objetivos y topes duros vigentes por plan están en la tabla «Presupuesto de peso de la fase» de 25-09 a 25-12 (cascarón ≤ 1,500; JS propio ≤ 47,900; página ≤ 79,947); el límite de 80,000 bytes no cambia. Ver 25-08-SUMMARY.md.
+Reasignado el 2026-10-28 por decisión de Yahir (checkpoint de 25-08): los objetivos y topes duros vigentes por plan están en la tabla «Presupuesto de peso de la fase» de 25-09 a 25-12 (cascarón ≤ 1,500; JS propio ≤ 47,900; página ≤ 79,947); en ese checkpoint el límite de 80,000 bytes no cambió. Ver 25-08-SUMMARY.md.
+
+Ampliado el 2026-10-28 al ejecutar 25-11, con la autorización de Yahir del 2026-10-28 (checkpoint de 25-08, respuesta textual «Reasignar y permitir 90 KB (Recomendado)»): el límite de la página pasa de 80,000 a 90,000 bytes y el tope de JS propio al cerrar 25-11 de 47,900 a 49,600 (página ≤ 81,647). Ver 25-11-SUMMARY.md.
 
 Los comentarios cuentan: el razonamiento largo va en PLAN/SUMMARY, no en los archivos de `public/`.
 
@@ -915,7 +917,7 @@ Detalle de espaciado y tamaños (diseño → contrato): gap de la marca 10 → 8
 | A-16 | Dos regiones vivas (assertive para errores, polite para lo demás) | Anuncios confiables sin anidar regiones |
 | A-17 | Los avisos se cierran con `animationend` de la cuenta regresiva CSS, no con `setTimeout` | D-19 «no hay otro temporizador»; además se pausan solos |
 | A-18 | Filas con clave `operationId + finishedAt`; el plan define cómo el detalle distingue registros con el mismo `operationId` | El corte por tiempo deja dos registros |
-| A-19 | Presupuesto contado como 80,000 bytes sin los archivos de licencia | Lectura conservadora del SPEC |
+| A-19 | Presupuesto contado como 90,000 bytes sin los archivos de licencia (80,000 hasta 25-11; ver la restricción 5) | Lectura conservadora del SPEC |
 | A-20 | `title` de cada segmento = clave del paso | Coincide con las bitácoras |
 | A-21 | Una sola fila abierta a la vez; la fila en curso no se despliega | Tabla compacta, sin pedidos de más |
 | A-22 | Respuestas del clic distinguidas por código HTTP | La página de la fase 23 trataba cualquier error como «ya está corriendo» |

@@ -110,7 +110,7 @@ Estado medido en `origin/master` `b0b40e7` (2026-10-27):
 
 - **Sin base de datos:** ningún cambio en SQL Server.
 - **Siempre encendido (CLAUDE.md §3):** el archivo del historial queda acotado a 7 días; ningún temporizador, listener ni estructura de módulo nueva sin su limpieza; la invariante axios (30 s) < paso (5 min) < hijo (10 min) < candado (14 min) no cambia.
-- **Ligera:** la página no pide nada a otros dominios (sin CDN ni fuentes web) y sus archivos propios (HTML, JS y CSS, incluida la librería) pesan 80 KB o menos sin comprimir. La consulta de estado se mantiene en 3.5 s y se pausa con la pestaña oculta.
+- **Ligera:** la página no pide nada a otros dominios (sin CDN ni fuentes web) y sus archivos propios (HTML, JS y CSS, incluida la librería) pesan 90 KB o menos sin comprimir (el límite era de 80 KB; el plan 25-11 lo subió a 90 KB con la autorización de Yahir del 2026-10-28 (checkpoint de 25-08, respuesta textual «Reasignar y permitir 90 KB (Recomendado)»)). La consulta de estado se mantiene en 3.5 s y se pausa con la pestaña oculta.
 - **Dependencias:** ninguna dependencia npm nueva en el servidor; la librería de interfaz va copiada en `public/` con licencia MIT o equivalente.
 - **Compatibilidad del API:** los campos actuales de `/api/schedule/history` y `/api/operations/status` se conservan; lo nuevo se agrega. El único cambio de significado es `success: false` cuando falla un paso (requisito 1).
 - **Texto visible para el cliente (HANDOFF §2):** los archivos de `public/` no usan el vocabulario prohibido del servidor de licencias.
@@ -129,7 +129,7 @@ Estado medido en `origin/master` `b0b40e7` (2026-10-27):
 - [ ] Prueba de la función de resumen: conteos y promedio correctos, con el corte del día en hora de México.
 - [ ] Con 25 registros de prueba, filtros, páginas y CSV dan las filas esperadas.
 - [ ] Un registro de `2026-10-27T05:30:00Z` se muestra como 26/10 23:30 y cuenta en «Ayer».
-- [ ] La página no hace ninguna petición a otro dominio y sus archivos propios pesan 80 KB o menos.
+- [ ] La página no hace ninguna petición a otro dominio y sus archivos propios pesan 90 KB o menos (antes 80 KB; ver «Ligera»).
 - [ ] `npm test`: las mismas 7 fallas previas y ninguna nueva.
 - [ ] En zcl-rds-test: el botón se deshabilita en 4 s o menos al iniciar y se habilita en 4 s o menos al terminar; una ejecución con el botón y una automática aparecen con su origen; después de reiniciar el servicio el historial sigue ahí; aparecen los avisos al terminar.
 - [ ] El grep de redacción de HANDOFF §1 y §2 sale limpio en todos los archivos nuevos o modificados.
