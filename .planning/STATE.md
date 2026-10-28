@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.4
 milestone_name: Retry policies
 status: executing
-stopped_at: Completed 25-05-PLAN.md
-last_updated: "2026-10-28T16:08:30.475Z"
+stopped_at: Completed 25-02-PLAN.md
+last_updated: "2026-10-28T16:16:06.793Z"
 last_activity: 2026-10-28
 progress:
   total_phases: 9
   completed_phases: 7
   total_plans: 52
-  completed_plans: 44
-  percent: 85
+  completed_plans: 45
+  percent: 87
 ---
 
 # Project State
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-04-29 after v2.3 milestone)
 ## Current Position
 
 Phase: 25 (panel-de-ejecucion-con-historial-real-de-corridas) — EXECUTING
-Plan: 5 of 13
+Plan: 6 of 13
 
 **2026-10-26 — `origin/master` fusionado en `feat/reintentos`** para preparar la liberación de los reintentos (20 a 20.6). Trae el botón de ejecución (fases 22/23, PR #27) y la paginación de la descarga de CFDIs (fase 24, PR #28; cierre `f672bd1`, COMPLETA el 2026-10-16), las dos ya instaladas en producción (dist `9313354`, 20-oct). Su estado detallado vive en `.planning/phases/23-*/` y `.planning/phases/24-*/`. Plan acordado: fusionar a `master` y probar en `zcl-rds-test` esta semana, control de cambios después de la prueba, producción la semana del 2-nov.
 
@@ -241,6 +241,8 @@ Decisions recorded during v2.4 execution (milestone-level history lives in `.pla
 - [Phase 25]: 25-04: la librería del panel (Preact 10.29.8 + htm 3.1.1) vive copiada en public/js/vendor con SHA-256 vigilado por tests/panel/vendor-integridad.test.js; package.json no cambia
 - [Phase 25]: 25-05: rangoDia(tipo, ahoraMs).clave es siempre la fecha de hoy en México, para detectar el cambio de día comparando claves
 - [Phase 25]: 25-05: motivoLargo/motivoCorto quitan la cola ' — step=… tenant=…' de cualquier mensaje (H-7); los cuatro módulos puros pesan 8,740 de 9,000 bytes
+- [Phase 25]: 25-02: el origen solo se guarda si es 'manual' o 'cron'; con errors exactamente ['Timeout'] o ['ManualForceRelease'] el registro queda sin source (D-10)
+- [Phase 25]: 25-02: fotos de pasos por operationId en un Map de instancia con tope 4 que _reset() limpia; initHistory() reescribe el archivo solo si la poda descartó algo
 
 ## Phase 20.1 — 2026-07-22 Santiago session + RETRY-C7 amendment
 
@@ -284,6 +286,7 @@ Items acknowledged and deferred at milestone close on 2026-04-29:
 | Phase 25 P03 | 3min | 2 tasks | 9 files |
 | Phase 25 P04 | 3min | 2 tasks | 6 files |
 | Phase 25 P05 | 9min | 2 tasks | 6 files |
+| Phase 25 P02 | 9min | 3 tasks | 5 files |
 
 ## Blockers/Concerns
 
@@ -297,7 +300,7 @@ Items acknowledged and deferred at milestone close on 2026-04-29:
 
 ## Session Continuity
 
-Last session: 2026-10-28T16:08:24.247Z
+Last session: 2026-10-28T16:15:55.336Z
 Session result: `/gsd-execute-phase 20.6 --gaps-only` — **plan 20.6-07 ejecutado y completo (WR-01). Ultimo de los tres planes del cierre de huecos; corrio en SECUENCIA sobre el arbol principal.** Tres commits atomicos en `feat/reintentos`, cada uno tocando **exactamente un** archivo: `2dfeb99` (fix — la llave del `module.exports` de `src/utils/EomNotification.js`), `084e652` (fix — el `require` de L18 y el cuerpo de L478 de `src/background.js`, `git diff --numstat` = `2 2`) y `03a254d` (test — 94 lineas anadidas y **0 borradas** en `tests/integration/eom-dispatch.test.js`), mas el commit de docs con el SUMMARY. **Gate de suite completa: 6 suites en rojo / 44 en verde / 50 totales; 7 en rojo / 1 saltado / 749 en verde / 757 totales.** Baseline propia medida ANTES del primer edit (747/755) y conjunto en rojo comparado con un `diff` de nombres ordenados: **vacio, cero fallas nuevas**. **La aprobacion de archivo critico se CITO en vez de volver a pedirla** (`aprobar-ambos-06-07`), y los cinco puntos del hook se declararon igual para este diff con los cuatro primeros verificados con evidencia. El hook **bloqueo** en el intento con `Edit`, que es parte del procedimiento —confirma que esta vivo en la sesion—, y el bypass se uso **acotado al comando individual**: comprobado muerto en el shell siguiente y ausente de todo `src/` y `tests/`. **Tres verificaciones POR MUTACION, con restauracion comprobada por SHA-256 y `git diff --quiet` en las tres:** desenvolver `deliveryError` pone rojo al caso del escapado y **solo** a el; envolver el centinela pone rojo al de la asimetria y **solo** a el; envolver el asunto —la que el plan prescribia— **no pone nada rojo y no puede**, porque sobre las entradas reales el escapador es la identidad. **Dos desviaciones, ninguna arquitectonica:** la novena ocurrencia del defecto de conteo de la fase (la primera en una mutacion y no en un `grep`) y la decision de NO escribir el comentario que el plan pedia, por respetar el alcance que la aprobacion acoto por escrito.
 
 Previous session result: `/gsd-execute-phase 20.6` — **plan 20.6-01 ejecutado y completo (requisitos 4 y 8). Primero de los dos planes de la ola 1; corrió en SECUENCIA sobre el árbol principal, sin agente hermano en vuelo.** Tres commits atómicos en `feat/reintentos`, cada uno tocando **exactamente un** archivo (verificado con `git diff-tree`): `621653e` (feat — los dos `return` y el JSDoc nuevo en `src/utils/EmailSender.js`), `4ea29d2` (test — el caso (e) reescrito y cinco casos nuevos en `tests/EmailSender.test.js`) y `e5fbf9e` (test — los tres asertos fail-closed de `tests/EmailSender.timeout.test.js`), más el commit de docs con el SUMMARY. **Gate de suite completa: 6 suites en rojo / 42 en verde / 48 totales; 7 en rojo / 1 saltado / 717 en verde / 725 totales.** Baseline propia medida ANTES del primer edit (712/720) y conjunto en rojo comparado con un `diff` de nombres ordenados: **vacío, cero fallas nuevas**. **Una desviación Regla 1, y es una contradicción interna del plan —la sexta de esta familia de fases—:** el criterio de la guarda estructural pedía que la región entera de `sendOperatorReport` no mencionara la clave de correo, pero la función la lee de forma legítima para armar `auth` y el plan prohíbe tocar ese bloque; se movió la guarda de fuga a la región que produce el campo `error`, donde queda más fuerte que la pedida. **Dos verificaciones POR MUTACIÓN, ambas sobre una copia respaldada y con la restauración comprobada por SHA-256:** devolver la pila en vez del mensaje pone rojo el caso de fuga, y meter un lanzamiento dentro de la función pone roja la guarda estructural. **Ningún hook bloqueó y no se usó bypass.** Nota de método, mismo precedente que todas las olas de la 20.4 y la 20.5: los tres archivos se editaron con la herramienta `Edit`, nunca por `sed`/`perl`, para que los hooks PreToolUse corrieran de verdad; el único `perl -pi` de la sesión fue sobre las mutaciones desechables, restauradas byte a byte. **Comportamiento en runtime sin cambios todavía:** ningún sitio de llamada lee el retorno hasta que aterricen los planes 03, 04 y 05.
