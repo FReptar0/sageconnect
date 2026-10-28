@@ -1,0 +1,294 @@
+/**
+ * Vista previa local del panel de ejecución (fase 25, plan 25-10).
+ *
+ * Servidor de pruebas con datos inventados: sirve public/ejecucion.html con una
+ * llave de prueba inyectada, los módulos de /js con su MIME por extensión (como
+ * el montaje de producción) y una API simulada con las formas de 25-03 y 25-07,
+ * armada con las funciones reales de src/utils/HistoryQuery.js.
+ *
+ * - Vive en tests/helpers: scripts/obfuscate.js no copia tests/, así que nunca
+ *   viaja al build. No carga la configuración real ni el servidor del servicio.
+ * - Escucha solo en 127.0.0.1 (al ejecutarse directo; la prueba de humo usa un
+ *   puerto libre, también en 127.0.0.1).
+ * - Sin temporizadores en el servidor: todo el estado sale de Date.now() o de
+ *   contadores de peticiones. Los dos únicos están dentro de los scripts que se
+ *   inyectan en la página (una sola línea cada uno, que empieza con <script>).
+ * - Reloj propio anclado en AHORA_FIJO del conjunto fijo (27/10/2026 12:00 de
+ *   México): lo usan meta.timestamp, health, nextRun, las operaciones simuladas
+ *   y las consultas, así que la página vive siempre en ese día.
+ *
+ * Uso: node tests/helpers/panel-preview.js --puerto 4555 --escenario listo
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const {
+    CYCLE_STEPS,
+    IMPORTER_STEP,
+    stepErrorText,
+    queryHistory,
+    summarizeHistory,
+    findHistoryRecords,
+    historyToCsv,
+    csvFileName,
+} = require('../../src/utils/HistoryQuery');
+const { successResult, errorResult } = require('../../src/utils/ResultEnvelope');
+const { AHORA_FIJO, TENANTS, crearRegistros } = require('./historial-fixture');
+
+const RAIZ = path.resolve(__dirname, '..', '..');
+const LLAVE = 'clave-vista-previa';
+const TAREA = 'background-cycle';
+const SEG = 1000;
+const CUARTO = 15 * 60 * SEG;
+const DIA = 24 * 60 * 60 * SEG;
+const EMPRESA = TENANTS[0].id;
+const ERROR_FACTURAS = 'timeout of 30000ms exceeded';
+const CLAVES = CYCLE_STEPS.concat(IMPORTER_STEP);
+// La operación del botón avanza un paso cada 8 s de tiempo real: 64 s en total,
+// más que el tiempo máximo de Chrome en la prueba de humo (60 s).
+const PASO_BOTON = 8 * SEG;
+// Las operaciones de termina-ok y termina-error se ven en las 2 primeras consultas.
+const CONSULTAS_EN_CURSO = 2;
+
+const ESCENARIOS = Object.freeze([
+    'listo', 'error', 'curso', 'importando', 'vacio',
+    'no-disponible', 'sin-conexion', 'clic', 'termina-ok', 'termina-error',
+]);
+
+const SCRIPT_RECURSOS = "<script>setTimeout(function () { var p = document.createElement('pre'); p.id = '__recursos'; p.textContent = JSON.stringify(performance.getEntriesByType('resource').map(function (e) { return e.name; })); document.body.appendChild(p); }, 8000);</script>";
+const SCRIPT_CLIC = "<script>setTimeout(function () { var b = document.querySelector('.sc-boton'); if (b) b.click(); }, 1000);</script>";
+
+const iso = (ms) => new Date(ms).toISOString();
+
+function paso(step, inicio, fin, error) {
+    return {
+        step,
+        tenant: step === IMPORTER_STEP ? null : EMPRESA,
+        startedAt: iso(inicio),
+        finishedAt: fin === null ? null : iso(fin),
+        error: error || null,
+    };
+}
+
+/** Los primeros `terminados` pasos de los 8, de `tramo` ms cada uno; con `abierto`, el siguiente en curso. */
+function pasos(inicio, tramo, terminados, abierto) {
+    const lista = [];
+    for (let i = 0; i < terminados; i++) lista.push(paso(CLAVES[i], inicio + i * tramo, inicio + (i + 1) * tramo));
+    if (abierto && terminados < CLAVES.length) lista.push(paso(CLAVES[terminados], inicio + terminados * tramo, null));
+    return lista;
+}
+
+/** Patrón de REQ-2: Proveedores correcto, Facturas con error e importador correcto. */
+function pasosConError(inicio, tramo) {
+    return [
+        paso('buildProviders', inicio, inicio + tramo),
+        paso('downloadCFDI', inicio + tramo, inicio + 2 * tramo, ERROR_FACTURAS),
+        paso(IMPORTER_STEP, inicio + 7 * tramo, inicio + 8 * tramo),
+    ];
+}
+
+/** Registro terminado con la forma que guarda OperationManager. */
+function registro(operationId, inicio, duracion, source, falla) {
+    const tramo = duracion / 8;
+    return {
+        taskId: TAREA,
+        operationId,
+        startedAt: iso(inicio),
+        finishedAt: iso(inicio + duracion),
+        success: !falla,
+        errors: falla ? [stepErrorText('downloadCFDI', ERROR_FACTURAS, EMPRESA, TENANTS)] : [],
+        summary: falla ? 'Background cycle failed' : 'Background cycle completed',
+        source,
+        steps: falla ? pasosConError(inicio, tramo) : pasos(inicio, tramo, 8, false),
+    };
+}
+
+const operacion = (operationId, inicio, source, stepProgress) => ({ operationId, startedAt: iso(inicio), source, stepProgress });
+
+/**
+ * App de express con la página, los módulos y la API simulada de un escenario.
+ * @param {{ escenario?: string, conRecursos?: boolean, conClic?: boolean }} opciones
+ * @returns {import('express').Express}
+ */
+function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = false } = {}) {
+    if (!ESCENARIOS.includes(escenario)) throw new Error('Escenario desconocido: ' + escenario);
+    const arranque = Date.now();
+    const reloj = () => AHORA_FIJO + (Date.now() - arranque);
+    const registros = escenario === 'vacio' ? [] : crearRegistros();
+    let consultas = 0;
+    let fija = null;
+    let final = null;
+    let disparo = null;
+    let disparos = 0;
+
+    if (escenario === 'error') {
+        registros.push(registro('4d9e0b71-2c6a-4f1e-9b3d-5a7c8e1f0a22', AHORA_FIJO - 10 * 60 * SEG, 95 * SEG, 'cron', true));
+    } else if (escenario === 'curso') {
+        const inicio = AHORA_FIJO - 74 * SEG;
+        fija = operacion('2b8f4c1d-7e3a-4d5b-8c9f-1a2b3c4d5e6f', inicio, 'cron', pasos(inicio, 20 * SEG, 3, true));
+    } else if (escenario === 'importando') {
+        const inicio = AHORA_FIJO - 150 * SEG;
+        fija = operacion('9a1c3e5f-2b4d-4f6a-8c0e-1d3f5a7b9c2e', inicio, 'manual', pasos(inicio, 18 * SEG, 7, true));
+    } else if (escenario === 'termina-ok' || escenario === 'termina-error') {
+        const ok = escenario === 'termina-ok';
+        const id = ok ? '5e7a9c1b-3d5f-4a7c-9e1b-3d5f7a9c1b3d' : '6f8b0d2c-4e6a-4b8d-0f2c-4e6a8b0d2c4e';
+        const inicio = AHORA_FIJO - 100 * SEG;
+        const source = ok ? 'manual' : 'cron';
+        fija = operacion(id, inicio, source, ok ? pasos(inicio, 12.5 * SEG, 6, true) : pasos(inicio, 12.5 * SEG, 1, true));
+        final = registro(id, inicio, 100 * SEG, source, !ok);
+    }
+
+    /** Operación en curso del botón (avanza con el tiempo real) o la fija del escenario. */
+    function operacionActual() {
+        if (disparo) {
+            const k = Math.floor((Date.now() - disparo.inicioReal) / PASO_BOTON);
+            if (k < CLAVES.length) return operacion(disparo.operationId, disparo.inicio, 'manual', pasos(disparo.inicio, PASO_BOTON, k, true));
+            registros.push(registro(disparo.operationId, disparo.inicio, CLAVES.length * PASO_BOTON, 'manual', false));
+            disparo = null;
+        }
+        return fija;
+    }
+
+    const sobre = (r) => {
+        r.meta.timestamp = iso(reloj());
+        return r;
+    };
+    const ok = (res, data, summary) => res.json(sobre(successResult(data, summary)));
+
+    const app = express();
+
+    app.get('/ejecucion.html', (_req, res) => {
+        let pagina = fs.readFileSync(path.join(RAIZ, 'public', 'ejecucion.html'), 'utf8');
+        pagina = pagina.replace('</head>', '    <meta name="x-app-key" content="' + LLAVE + '">\n</head>');
+        const extra = [conRecursos && SCRIPT_RECURSOS, conClic && SCRIPT_CLIC].filter(Boolean);
+        if (extra.length) pagina = pagina.replace('</body>', extra.join('\n') + '\n</body>');
+        res.type('html').send(pagina);
+    });
+    app.get('/', (_req, res) => res.redirect('/ejecucion.html'));
+    app.use('/js', express.static(path.join(RAIZ, 'public', 'js')));
+
+    app.get('/api/operations/status', (_req, res) => {
+        consultas++;
+        if (final && consultas > CONSULTAS_EN_CURSO) {
+            registros.push(final);
+            final = null;
+            fija = null;
+        }
+        if (escenario === 'no-disponible') {
+            return res.status(503).json(sobre(errorResult(['Servicio en mantenimiento'], 'Service unavailable')));
+        }
+        if (escenario === 'sin-conexion') {
+            return res.status(500).type('text/plain').send('Error interno de la vista previa');
+        }
+        const op = operacionActual();
+        ok(res, { operations: op ? { [TAREA]: op } : {} }, 'Running operations retrieved');
+    });
+
+    app.get('/api/schedule', (_req, res) => {
+        const cuarto = Math.floor(reloj() / CUARTO) * CUARTO;
+        ok(res, {
+            tasks: [{
+                taskId: TAREA,
+                cronExpression: '*/15 * * * *',
+                status: 'idle',
+                nextRun: iso(cuarto + CUARTO),
+                lastRun: iso(cuarto),
+            }],
+        }, 'Schedule retrieved');
+    });
+
+    app.get('/api/schedule/history', (req, res) => {
+        if (Object.keys(req.query).length === 0) {
+            const desde = reloj() - DIA;
+            const executions = registros.filter((r) => Date.parse(r.startedAt) >= desde);
+            return ok(res, { executions, count: executions.length }, 'History retrieved');
+        }
+        const { executions, total, page, pageSize } = queryHistory(registros, req.query, reloj(), TENANTS);
+        ok(res, { executions, count: executions.length, total, page, pageSize }, 'History retrieved');
+    });
+
+    app.get('/api/schedule/history/summary', (req, res) => {
+        ok(res, summarizeHistory(registros, req.query, reloj(), TENANTS), 'History summary');
+    });
+
+    app.get('/api/schedule/history/export', (req, res) => {
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', 'attachment; filename="' + csvFileName(req.query) + '"');
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(historyToCsv(registros, req.query, reloj(), TENANTS));
+    });
+
+    app.get('/api/schedule/history/:operationId', (req, res) => {
+        const executions = findHistoryRecords(registros, req.params.operationId);
+        if (executions.length === 0) {
+            return res.status(404).json(sobre(errorResult(['Execution not found'], 'Not found')));
+        }
+        ok(res, { executions, count: executions.length }, 'History record retrieved');
+    });
+
+    app.post('/api/schedule/' + TAREA + '/trigger', (req, res) => {
+        if (req.get('x-api-key') !== LLAVE) {
+            return res.status(401).json(sobre(errorResult(['Invalid or missing API key'], 'Unauthorized')));
+        }
+        if (operacionActual()) {
+            return res.status(409).json(sobre(errorResult(['Background cycle is already running'], 'Conflict')));
+        }
+        disparos++;
+        disparo = {
+            operationId: '7f3c9a2e-5b1d-4c8a-9e0f-' + String(disparos).padStart(12, '0'),
+            inicioReal: Date.now(),
+            inicio: reloj(),
+        };
+        ok(res, { operationId: disparo.operationId, taskId: TAREA, message: 'Task triggered' }, 'Task triggered successfully');
+    });
+
+    app.get('/api/system/info', (_req, res) => {
+        ok(res, {
+            version: '3.0.0',
+            build: 'a7f315f',
+            host: 'ZCL-RDS-TEST',
+            portalEnv: 'pruebas',
+            companies: ['COPDAT'],
+            companyName: 'Empresa de prueba',
+            timezone: 'America/Mexico_City',
+        }, 'Service info');
+    });
+
+    app.get('/api/system/health', (_req, res) => {
+        res.json({
+            success: true,
+            data: { status: 'ok', uptime: 3600, timestamp: iso(reloj()) },
+            errors: [],
+            summary: 'Service healthy',
+            meta: {},
+        });
+    });
+
+    app.get('/api/system/tenants', (_req, res) => {
+        ok(res, { tenants: TENANTS.map((t, index) => ({ index, name: t.database, id: t.id })) }, 'Tenant list');
+    });
+
+    return app;
+}
+
+module.exports = { crearVistaPrevia, ESCENARIOS, LLAVE };
+
+if (require.main === module) {
+    const arg = (nombre, omision) => {
+        const i = process.argv.indexOf('--' + nombre);
+        return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : omision;
+    };
+    const puerto = Number(arg('puerto', 4555));
+    const escenario = arg('escenario', 'listo');
+    const raiz = express();
+    raiz.use((req, _res, next) => {
+        console.log(req.method + ' ' + req.originalUrl);
+        next();
+    });
+    raiz.use(crearVistaPrevia({ escenario }));
+    raiz.listen(puerto, '127.0.0.1', () => {
+        console.log('Vista previa (escenario ' + escenario + ') en http://127.0.0.1:' + puerto + '/ejecucion.html');
+    });
+}
