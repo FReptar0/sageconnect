@@ -334,7 +334,7 @@ Plans:
 | 22. Botones ejecucion x tarea | v2.4      | 0/4            | Planned  | —          |
 | 23. Boton invoca importador   | v2.4      | 4/4            | Complete | 2026-09-07 |
 | 24. Paginar descarga CFDIs    | v2.4      | 4/4            | Complete | 2026-10-16 |
-| 25. Panel de ejecucion       | v2.4      | 11/13 | In Progress|  |
+| 25. Panel de ejecucion       | v2.4      | 12/13 | In Progress|  |
 
 ### Phase 25: Panel de ejecucion con historial real de corridas
 
@@ -342,7 +342,7 @@ Plans:
 **Goal:** La página del botón (`/ejecucion.html`) pasa a ser un panel que muestra el estado real de cada ejecución —pasos en vivo, resultado correcto o con error según sus pasos, origen botón o automática— con un historial de 7 días que sobrevive a los reinicios del servicio, sin tocar la base de datos.
 **Requirements:** [REQ-25-01, REQ-25-02, REQ-25-03, REQ-25-04, REQ-25-05, REQ-25-06, REQ-25-07, REQ-25-08, REQ-25-09, REQ-25-10, REQ-25-11, REQ-25-12] (detalle en `25-SPEC.md`)
 **Depends on:** Phase 24
-**Plans:** 11/13 plans executed
+**Plans:** 12/13 plans executed
 
 Plans:
 **Wave 1**
@@ -367,7 +367,7 @@ Plans:
 - [x] 25-11-PLAN.md — Historial con filtros, días, páginas, detalle y CSV; resumen de hoy, mosaicos y pie [wave 5]
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 25-12-PLAN.md — Guía de operación, compuerta final local y revisión visual con Yahir (punto de control) [wave 6]
+- [x] 25-12-PLAN.md — Guía de operación, compuerta final local y revisión visual con Yahir (punto de control) [wave 6]
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 25-13-PLAN.md — Prueba en zcl-rds-test después de CONT-26-18 (diferida, puntos de control) [wave 7]
