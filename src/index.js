@@ -1,6 +1,7 @@
 const { startServer } = require('./server');
 const { initScheduler } = require('./services/CronScheduler');
 const { validate } = require('./services/LicenseValidator');
+const operationManager = require('./services/OperationManager');
 
 /**
  * SageConnect Main Entry Point
@@ -19,6 +20,9 @@ const { validate } = require('./services/LicenseValidator');
         return;
     }
     console.log('[LICENSE] Valid -- expires ' + (license.expiresAt || 'never'));
+
+    // D-14 (fase 25): el historial se carga de forma explícita al arrancar, nunca al requerir el módulo; initHistory no lanza
+    operationManager.initHistory();
 
     // Start the web server
     startServer(3030);
