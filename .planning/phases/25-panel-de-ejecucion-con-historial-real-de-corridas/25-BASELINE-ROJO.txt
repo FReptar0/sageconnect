@@ -1,0 +1,9 @@
+PaymentReconciliation.test.js :: BTCH-01: Missing result detection should handle result.item being null/undefined
+SUITE config.test.js
+SUITE services/operation-manager.test.js
+TransformTime.test.js :: minutesToMilliseconds throws an error when input is 0
+TransformTime.test.js :: minutesToMilliseconds throws an error when input is negative
+no-process-exit.test.js :: process.exit compliance all scripts in src/scripts/ have require.main === module guard
+no-process-exit.test.js :: process.exit compliance index.js has zero process.exit calls
+no-process-exit.test.js :: process.exit compliance no process.exit in src/ files except config.js and files with require.main guards
+services/enforcement-wiring.test.js :: CronScheduler license guard proceeds normally when isValid() returns true
