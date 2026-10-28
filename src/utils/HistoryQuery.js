@@ -383,6 +383,145 @@ function findHistoryRecords(records, operationId) {
         });
 }
 
+/**
+ * Formateador único de hora de México (D-07). Constante de módulo: no crece.
+ * Siempre se usa con formatToParts; la salida unida de es-MX mete una coma.
+ */
+const MEXICO_FORMATTER = new Intl.DateTimeFormat('es-MX', {
+    timeZone: 'America/Mexico_City',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+});
+
+function mexicoParts(value) {
+    const ms = toMs(value);
+    if (ms === null) return null;
+    const parts = {};
+    for (const p of MEXICO_FORMATTER.formatToParts(ms)) parts[p.type] = p.value;
+    return parts;
+}
+
+/**
+ * 'dd/mm/aaaa HH:mm:ss' en hora de México, o '' si no es una fecha válida.
+ * @param {Date|string|number} value
+ * @returns {string}
+ */
+function formatMexicoDateTime(value) {
+    const p = mexicoParts(value);
+    if (!p) return '';
+    return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}:${p.second}`;
+}
+
+/**
+ * 'AAAA-MM-DD' del día en México de ese instante, o null.
+ * @param {Date|string|number} value
+ * @returns {string|null}
+ */
+function mexicoDateKey(value) {
+    const p = mexicoParts(value);
+    return p ? `${p.year}-${p.month}-${p.day}` : null;
+}
+
+/**
+ * Duración con la regla de la UI: '{s} s', '{m} min {ss} s' o '{h} h {mm} min';
+ * '—' si es inválida o negativa. Redondea a segundos, igual que «Duración (s)».
+ * @param {number} ms
+ * @returns {string}
+ */
+function formatDuration(ms) {
+    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '—';
+    const totalSeconds = Math.round(ms / 1000);
+    if (totalSeconds < 60) return `${totalSeconds} s`;
+    const totalMinutes = Math.floor(totalSeconds / 60);
+    if (totalMinutes < 60) {
+        return `${totalMinutes} min ${String(totalSeconds % 60).padStart(2, '0')} s`;
+    }
+    return `${Math.floor(totalMinutes / 60)} h ${String(totalMinutes % 60).padStart(2, '0')} min`;
+}
+
+/**
+ * Celda CSV (RFC 4180, misma regla que escapeCsv de CsvWriter) con guarda contra
+ * fórmulas: si empieza con = + - @ tabulador o retorno de carro, lleva un apóstrofo.
+ * @param {*} value
+ * @returns {string}
+ */
+function escapeCsvCell(value) {
+    if (value === null || value === undefined) return '';
+    let str = String(value);
+    if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+    if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+        return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+}
+
+const ORIGIN_LABELS = Object.freeze({ manual: 'Botón', cron: 'Automática' });
+
+function csvRow(record, tenants) {
+    const c = toCompactRecord(record, tenants);
+    const label = c.failedStep ? (STEP_LABELS[c.failedStep] || c.failedStep) : '';
+    return [
+        formatMexicoDateTime(c.startedAt),
+        formatMexicoDateTime(c.finishedAt),
+        ORIGIN_LABELS[c.source] || '—',
+        formatDuration(c.durationMs),
+        c.durationMs === null ? '' : Math.round(c.durationMs / 1000),
+        c.stepsOk,
+        c.stepsTotal,
+        c.success ? 'Correcta' : 'Con error',
+        label,
+        c.failedCompany,
+        c.errors.join(' | '),
+        c.operationId,
+    ].map(escapeCsvCell).join(',');
+}
+
+/**
+ * CSV del historial: BOM + encabezado + una línea por registro filtrado (mismo
+ * filtro y orden que la tabla, sin paginar), separadas y terminadas con CRLF.
+ * Motivo = las entradas de errors tal como las guarda el historial
+ * («paso (base): mensaje»), unidas con ' | ', sin traducir.
+ * @param {Array} records
+ * @param {{from?, to?, origin?, result?}} opts
+ * @param {number} nowMs
+ * @param {Array} tenants
+ * @returns {string}
+ */
+function historyToCsv(records, opts, nowMs, tenants) {
+    const lines = [CSV_HEADERS.map(escapeCsvCell).join(',')];
+    for (const r of filterHistory(records, opts, nowMs)) lines.push(csvRow(r, tenants));
+    return '\uFEFF' + lines.join('\r\n') + '\r\n';
+}
+
+/**
+ * Nombre del archivo: 'historial-ejecuciones_{dia}[_a_{dia}]_{filtro}.csv'.
+ * Solo con claves de fecha y listas cerradas: nunca con texto libre.
+ * @param {{from?, to?, origin?, result?}} opts
+ * @returns {string}
+ */
+function csvFileName(opts) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const first = mexicoDateKey(o.from);
+    const toValue = toMs(o.to);
+    const last = toValue === null ? null : mexicoDateKey(toValue - 1);
+    let days = first || last;
+    if (first && last && first !== last) days = `${first}_a_${last}`;
+    let filter = 'todas';
+    if (o.result === 'error') {
+        filter = 'con-error';
+    } else if (o.origin === 'manual') {
+        filter = 'boton';
+    } else if (o.origin === 'cron') {
+        filter = 'automaticas';
+    }
+    return days ? `historial-ejecuciones_${days}_${filter}.csv` : `historial-ejecuciones_${filter}.csv`;
+}
+
 module.exports = {
     RETENTION_MS,
     MAX_HISTORY_RECORDS,
@@ -403,4 +542,10 @@ module.exports = {
     queryHistory,
     summarizeHistory,
     findHistoryRecords,
+    formatMexicoDateTime,
+    mexicoDateKey,
+    formatDuration,
+    escapeCsvCell,
+    historyToCsv,
+    csvFileName,
 };
