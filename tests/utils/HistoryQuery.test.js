@@ -339,3 +339,96 @@ describe('HistoryQuery — ids de empresa y textos de error', () => {
         expect(HQ.companyOf('T1', null)).toBeNull();
     });
 });
+
+describe('HistoryQuery — formatos y CSV', () => {
+    const CRLF = '\r\n';
+    const ENCABEZADO = 'Inicio,Fin,Origen,Duración,Duración (s),Pasos correctos,Pasos totales,Resultado,Paso con error,Empresa,Motivo,Operación';
+
+    function lineas(csv) {
+        return csv.slice(1).split(CRLF);
+    }
+
+    test('Q-15: fecha y hora de México con formatToParts, sin coma y nunca 24', () => {
+        expect(HQ.formatMexicoDateTime('2026-10-27T05:30:00Z')).toBe('26/10/2026 23:30:00');
+        expect(HQ.formatMexicoDateTime('2026-10-27T06:00:00Z')).toBe('27/10/2026 00:00:00');
+        expect(HQ.formatMexicoDateTime(Date.parse('2026-10-27T18:00:00Z'))).toBe('27/10/2026 12:00:00');
+        expect(HQ.formatMexicoDateTime(new Date('2026-10-27T18:00:00Z'))).toBe('27/10/2026 12:00:00');
+        expect(HQ.formatMexicoDateTime('no es fecha')).toBe('');
+        expect(HQ.formatMexicoDateTime(null)).toBe('');
+        expect(HQ.mexicoDateKey('2026-10-27T06:00:00Z')).toBe('2026-10-27');
+        expect(HQ.mexicoDateKey('2026-10-27T05:59:59.999Z')).toBe('2026-10-26');
+        expect(HQ.mexicoDateKey(undefined)).toBeNull();
+    });
+
+    test('Q-16: duración con la regla de la UI', () => {
+        expect(HQ.formatDuration(3000)).toBe('3 s');
+        expect(HQ.formatDuration(41000)).toBe('41 s');
+        expect(HQ.formatDuration(62000)).toBe('1 min 02 s');
+        expect(HQ.formatDuration(300000)).toBe('5 min 00 s');
+        expect(HQ.formatDuration(3900000)).toBe('1 h 05 min');
+        expect(HQ.formatDuration(0)).toBe('0 s');
+        expect(HQ.formatDuration(-5)).toBe('—');
+        expect(HQ.formatDuration(NaN)).toBe('—');
+        expect(HQ.formatDuration(null)).toBe('—');
+    });
+
+    test('Q-17: CSV de hoy con error — BOM, CRLF, encabezado y 2 filas en hora de México', () => {
+        const csv = HQ.historyToCsv(crearRegistros(), { ...RANGOS.hoy, result: 'error' }, AHORA_FIJO, TENANTS);
+        expect(csv.charCodeAt(0)).toBe(0xFEFF);
+        expect(csv.endsWith(CRLF)).toBe(true);
+        const l = lineas(csv);
+        expect(l).toHaveLength(4);
+        expect(l[3]).toBe('');
+        expect(l[0]).toBe(ENCABEZADO);
+        expect(l[1]).toBe('27/10/2026 09:15:00,27/10/2026 09:16:40,Botón,1 min 40 s,100,2,8,Con error,Facturas,COPDAT,downloadCFDI (COPDAT): timeout of 30000ms exceeded,h10');
+        expect(l[2]).toBe('27/10/2026 02:15:00,27/10/2026 02:15:30,Automática,30 s,30,2,8,Con error,Facturas,COPDAT,downloadCFDI (COPDAT): timeout of 30000ms exceeded,h03');
+        expect(csv.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/);
+    });
+
+    test('Q-18: CSV de 7 días — 24 filas, registro viejo sin origen ni pasos, guarda contra fórmulas y comas', () => {
+        const csv = HQ.historyToCsv(crearRegistros(), { ...RANGOS.semana }, AHORA_FIJO, TENANTS);
+        const l = lineas(csv);
+        expect(l).toHaveLength(1 + 24 + 1);
+        const y04 = l.find((x) => x.endsWith(',y04'));
+        expect(y04).toBe('26/10/2026 06:30:00,26/10/2026 06:30:50,—,50 s,50,,,Correcta,,,,y04');
+
+        const raro = {
+            operationId: 'op-raro', startedAt: '2026-10-27T17:00:00.000Z', finishedAt: '2026-10-27T17:00:05.000Z',
+            success: false, errors: ['=HYPERLINK("x")', 'b'], source: 'manual',
+        };
+        const coma = { ...raro, operationId: 'op-coma', startedAt: '2026-10-27T16:00:00.000Z', errors: ['falló, otra vez'] };
+        const l2 = lineas(HQ.historyToCsv([raro, coma], {}, AHORA_FIJO, TENANTS));
+        expect(l2[1]).toBe('27/10/2026 11:00:00,27/10/2026 11:00:05,Botón,5 s,5,,,Con error,,,"\'=HYPERLINK(""x"") | b",op-raro');
+        expect(l2[2]).toContain(',"falló, otra vez",op-coma');
+    });
+
+    test('Q-19: nombre del archivo con fechas de México y lista cerrada de filtros', () => {
+        expect(HQ.csvFileName({ ...RANGOS.hoy })).toBe('historial-ejecuciones_2026-10-27_todas.csv');
+        expect(HQ.csvFileName({ ...RANGOS.hoy, origin: 'manual' })).toBe('historial-ejecuciones_2026-10-27_boton.csv');
+        expect(HQ.csvFileName({ ...RANGOS.hoy, origin: 'cron' })).toBe('historial-ejecuciones_2026-10-27_automaticas.csv');
+        expect(HQ.csvFileName({ ...RANGOS.hoy, result: 'error' })).toBe('historial-ejecuciones_2026-10-27_con-error.csv');
+        expect(HQ.csvFileName({ ...RANGOS.hoy, origin: 'manual', result: 'error' })).toBe('historial-ejecuciones_2026-10-27_con-error.csv');
+        expect(HQ.csvFileName({ ...RANGOS.ayer })).toBe('historial-ejecuciones_2026-10-26_todas.csv');
+        expect(HQ.csvFileName({ ...RANGOS.semana })).toBe('historial-ejecuciones_2026-10-21_a_2026-10-27_todas.csv');
+        expect(HQ.csvFileName({ from: new Date(RANGOS.hoy.from), to: new Date(RANGOS.hoy.to), origin: '../x"' }))
+            .toBe('historial-ejecuciones_2026-10-27_todas.csv');
+    });
+
+    test('Q-20: el CSV nunca lleva el id de empresa y toda celda peligrosa lleva apóstrofo', () => {
+        const csv = HQ.historyToCsv(crearRegistros(), { pageSize: 1 }, AHORA_FIJO, TENANTS);
+        expect(csv).not.toContain('tnt-portal-7f3a');
+        expect(csv).toContain(',COPDAT,');
+        expect(HQ.escapeCsvCell('=1+1')).toBe("'=1+1");
+        expect(HQ.escapeCsvCell('+52 55')).toBe("'+52 55");
+        expect(HQ.escapeCsvCell('-3')).toBe("'-3");
+        expect(HQ.escapeCsvCell('@SUM(A1)')).toBe("'@SUM(A1)");
+        expect(HQ.escapeCsvCell('\tx')).toBe("'\tx");
+        expect(HQ.escapeCsvCell('\rx')).toBe('"\'\rx"');
+        expect(HQ.escapeCsvCell('normal')).toBe('normal');
+        expect(HQ.escapeCsvCell('a "b"')).toBe('"a ""b"""');
+        expect(HQ.escapeCsvCell('a\nb')).toBe('"a\nb"');
+        expect(HQ.escapeCsvCell(null)).toBe('');
+        expect(HQ.escapeCsvCell(undefined)).toBe('');
+        expect(HQ.escapeCsvCell(42)).toBe('42');
+    });
+});
