@@ -1,18 +1,22 @@
 import { html, render, useState, useEffect, useRef } from './vista.js';
-import { pedir, disparar } from './api.js';
-import { horaCortaMx } from './formatos.js';
-import { rangoDia } from './rangos.js';
+import { pedir, disparar, pedirCsv, descargar } from './api.js';
+import { horaMx, horaCortaMx, claveDiaMx, compensacionMx } from './formatos.js';
+import { rangoDia, etiquetasDia } from './rangos.js';
+import { paramsHistorial, paramsRango } from './historial.js';
 import { derivarPasos, deRegistro, duracionDe } from './pasos.js';
 import { derivarEstadoPagina, textoResumenPasos, subtitulo, textoEmpresa } from './estado.js';
-import { avisoInicio, avisoClic, avisoFin } from './textos.js';
+import { avisoInicio, avisoClic, avisoFin, textoProxima, textoUltimaCorrecta, textoUltimoError, textoServicio } from './textos.js';
 import { BarraSuperior, EncabezadoPagina, TarjetaEstado, Avisos } from './componentes.js';
+import { Historial, clave } from './historial-ui.js';
+import { MosaicosClave, ResumenHoy, Pie } from './resumen-ui.js';
 
 const datos = x => x.ok && x.cuerpo?.data;
 const op8 = id => String(id).slice(0, 8);
+const SD = 'Sin datos';
 
 export function App() {
-    const [s, setS] = useState({ errores: [], avisos: [] });
-    const r = useRef({ q: 0, h: 0, n: 0, t: {}, mal: {} }).current;
+    const [s, setS] = useState({ errores: [], avisos: [], filtro: 'todas', dia: 'hoy', pagina: 1 });
+    const r = useRef({ q: 0, h: 0, n: 0, t: {}, mal: {}, u: {} }).current;
     r.s = s;
     const act = p => setS(x => ({ ...x, ...p }));
     const ahora = () => Date.now() + (r.desfase || 0);
@@ -21,22 +25,26 @@ export function App() {
         if (t) r.desfase = t - Date.now();
         return x;
     };
-    const detalle = async id => datos(await pide('/api/schedule/history/' + encodeURIComponent(id)))?.executions?.[0] || null;
-    // Una lectura que falla se reintenta en el tick, como máximo cada 30 s.
-    const leer = async (k, url, f) => {
+    const regs = async id => datos(await pide('/api/schedule/history/' + encodeURIComponent(id)))?.executions;
+    const detalle = async id => (await regs(id))?.[0] || null;
+    const leer = async (k, url, f = d => act({ [k]: d })) => {
+        const n = r.u[k] = ++r.q;
         r.t[k] = Date.now(); r.mal[k] = 1;
         const d = datos(await pide(url));
-        if (d) try { await f(d); r.mal[k] = 0; } catch {}
+        if (n == r.u[k]) try { await f(d); r.mal[k] = !d; } catch {}
     };
     const L = {
-        info: () => leer('info', '/api/system/info', d => act({ info: d })),
-        empresas: () => leer('empresas', '/api/system/tenants', d => act({ empresas: d.tenants.map(t => ({ id: t.id, base: t.name })) })),
-        programa: () => leer('programa', '/api/schedule', d => act({ programa: d.tasks[0] })),
+        info: () => leer('info', '/api/system/info'),
+        empresas: () => leer('empresas', '/api/system/tenants', d => d && act({ empresas: d.tenants.map(t => ({ id: t.id, base: t.name })) })),
+        programa: () => leer('programa', '/api/schedule', d => act({ programa: d && d.tasks[0] })),
+        salud: () => leer('salud', '/api/system/health'),
+        datos: (p = r.s) => (act({ hc: !0 }), leer('datos', '/api/schedule/history?' + paramsHistorial({ filtro: p.filtro, rango: rangoDia(p.dia, ahora()), page: p.pagina }), d => act({ datos: d || !1, hc: !1 }))),
         resumen: () => {
             const g = rangoDia('hoy', ahora());
             return leer('resumen', '/api/schedule/history/summary?' + new URLSearchParams({ from: g.desde, to: g.hasta }), async d => {
-                const l = d.latest, u = r.s.ultimo;
+                const l = d?.latest, u = r.s.ultimo;
                 act({ resumen: d });
+                if (!d) return;
                 if (!l) return act({ ultimo: null, lecturaFallo: false });
                 if (u?.operationId == l.operationId && u.finishedAt == l.finishedAt) return;
                 const v = await detalle(l.operationId);
@@ -56,13 +64,12 @@ export function App() {
         const u = await detalle(id), a = avisoFin({ registro: u, source, op8: op8(id), derivado: u && deRegistro(u, r.s.empresas) });
         act({ leyendo: false, ...(u ? { ultimo: u } : { lecturaFallo: true }) });
         if (a) agregar(a);
-        L.resumen(); L.programa();
+        L.resumen(); L.programa(); L.datos();
     };
     const tick = async () => {
         const n = ++r.q, x = await pide('/api/operations/status');
         if (n < r.h) return;
         r.h = n;
-        // operations es un mapa: se lee por clave (D-20).
         const ops = datos(x)?.operations, o = ops?.['background-cycle'], bien = ops instanceof Object && (!o || !!o.operationId);
         const e5 = !bien && x.status == 503, m = x.cuerpo?.errors?.[0], recargar = !r.ya || bien && r.caido;
         r.ya = 1; r.caido = !bien;
@@ -73,6 +80,8 @@ export function App() {
         act({ respondio: true, fallo: !bien && !e5, es503: e5, mensaje503: typeof m == 'string' ? m : null, ...bien && { operacion: o, ultimoDatoMs: ahora() } });
         if (recargar) return todas();
         if (!bien) return;
+        const c = claveDiaMx(ahora());
+        if (r.dia != c) r.dia && (L.datos(), L.resumen()), r.dia = c;
         if (Date.parse(r.s.programa?.nextRun) <= ahora()) r.mal.programa = 1;
         for (const k in r.mal) if (r.mal[k] && Date.now() - r.t[k] >= 30000) L[k]();
     };
@@ -89,7 +98,18 @@ export function App() {
         r.propio = 0; act({ propio: false });
         tick();
     };
-    // D-19: un solo intervalo; se detiene con la pestaña oculta y se limpia en pagehide, beforeunload y al desmontar.
+    const ver = k => x => (act({ pagina: 1, [k]: x, abierta: null }), L.datos({ ...r.s, pagina: 1, [k]: x }));
+    const verPasos = async c => {
+        act({ abierta: clave(r.c = c), detalle: { estado: 'cargando' } });
+        const e = await regs(c.operationId);
+        if (r.c == c) act({ detalle: e?.length ? { estado: 'listo', registros: e } : { estado: 'fallo' } });
+    };
+    const exportar = async () => {
+        act({ exportando: 1 });
+        const x = await pedirCsv(paramsRango({ filtro: r.s.filtro, rango: rangoDia(r.s.dia, ahora()) }));
+        act({ exportando: 0 });
+        x.ok ? descargar(x.blob, x.nombre) : agregar({ tipo: 'error', titulo: 'No se pudo exportar el CSV', cuerpo: x.status == 503 && x.mensaje || 'No hubo respuesta del servidor. Inténtalo de nuevo en unos segundos.' });
+    };
     useEffect(() => {
         let h;
         const parar = () => clearInterval(h), seguir = () => { parar(); tick(); h = setInterval(tick, 3500); };
@@ -102,11 +122,18 @@ export function App() {
     const a = ahora(), o = s.operacion, u = s.ultimo, cong = s.fallo || s.es503, sinReg = s.resumen && !s.resumen.latest && !u;
     const d = o ? derivarPasos({ steps: o.stepProgress, empresas: s.empresas, enCurso: true }) : deRegistro(u, s.empresas);
     const e = derivarEstadoPagina({ ...s, leyendo: s.leyendo || !u && !sinReg, derivado: d, proxima: s.programa?.nextRun, ahoraMs: a });
-    return html`<${BarraSuperior} info=${s.info} conexion=${!s.respondio ? 'espera' : s.fallo ? 'mal' : 'ok'} horaServidor=${r.desfase != null && horaCortaMx(a)} />
+    const hs = r.desfase != null && horaCortaMx(a), pr = s.programa, rs = s.resumen, v = s.empresas?.length > 1, sv = textoServicio(s.salud), hf = s.datos === !1 && !s.hc;
+    return html`<${BarraSuperior} info=${s.info} conexion=${!s.respondio ? 'espera' : s.fallo ? 'mal' : 'ok'} horaServidor=${hs} />
 <main class="sc-main"><${EncabezadoPagina} subtitulo=${subtitulo(s.programa?.cronExpression)} empresa=${textoEmpresa(s.info)} />
 <${TarjetaEstado} estado=${e} metadatos=${e.metadatos} boton=${s.propio ? { etiqueta: 'Iniciando…', deshabilitado: true, icono: 'spinner' } : e.boton}
 onEjecutar=${ejecutar} franjaPartes=${e.franja} derivado=${d} resumenPasos=${textoResumenPasos({ derivado: d, enCurso: !!o, transcurridoMs: o && a - Date.parse(o.startedAt), duracionMs: u && duracionDe(u),
-    sinEjecuciones: !o && sinReg, cargando: !o && !u && !sinReg, congeladoMs: cong ? s.ultimoDatoMs : null })} enCurso=${!!o} ahoraMs=${cong ? s.ultimoDatoMs : a} congelado=${cong} /></main>
+    sinEjecuciones: !o && sinReg, cargando: !o && !u && !sinReg, congeladoMs: cong ? s.ultimoDatoMs : null })} enCurso=${!!o} ahoraMs=${cong ? s.ultimoDatoMs : a} congelado=${cong}
+mosaicos=${html`<${MosaicosClave} proxima=${pr ? textoProxima(pr.nextRun, a) : SD} ultimaCorrecta=${rs ? textoUltimaCorrecta(rs.lastOk, a) : SD}
+    ultimoError=${rs ? textoUltimoError(rs.lastError, a, v) : SD} servicio=${sv} servicioOk=${sv != 'Sin respuesta'} />`} />
+<${ResumenHoy} resumen=${rs} /><${Historial} ...${s} etiquetas=${etiquetasDia(a)} cargando=${!s.datos && !hf} recargando=${s.datos && s.hc} fallo=${hf} derivadoEnCurso=${o && d} varias=${v}
+ahoraMs=${a} proximaHora=${pr?.nextRun && horaCortaMx(pr.nextRun)} onFiltro=${ver('filtro')} onDia=${ver('dia')} onPagina=${ver('pagina')} onAbrir=${c => s.abierta == clave(c) ? act({ abierta: null }) : verPasos(c)}
+onRecargar=${L.datos} onRecargarDetalle=${() => verPasos(r.c)} onExportar=${exportar} /></main>
+<${Pie} info=${s.info} horaServidor=${hs} compensacion=${compensacionMx(a)} actualizado=${s.ultimoDatoMs && horaMx(s.ultimoDatoMs)} />
 <${Avisos} errores=${s.errores} info=${s.avisos} onCerrar=${cerrar} />`;
 }
 
