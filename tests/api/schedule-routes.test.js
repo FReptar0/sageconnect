@@ -242,7 +242,8 @@ describe('Schedule Routes', () => {
             expect(res.body.data.taskId).toBe('background-cycle');
             expect(mockOperationManager.acquireLock).toHaveBeenCalledWith(
                 'background-cycle',
-                expect.any(String)
+                expect.any(String),
+                { source: 'manual' }
             );
         });
 
