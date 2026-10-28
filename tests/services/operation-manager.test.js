@@ -7,7 +7,7 @@ const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals
  * - Per-operation-type locks (prevents concurrent same-type execution)
  * - Global background-cycle lock (blocks ALL manual triggers)
  * - EventEmitter progress events (for SSE streaming)
- * - Bounded execution history ring buffer (max 100 entries)
+ * - Bounded execution history (7 días después de initHistory(), tope de 2,000)
  */
 
 // Mock config.js to avoid .env validation / process.exit
@@ -19,6 +19,7 @@ jest.mock('../../src/config', () => ({
 
 // Mock LogGenerator to prevent file I/O
 jest.mock('../../src/utils/LogGenerator', () => ({
+    logGenerator: jest.fn(),
     getLogger: jest.fn(() => ({
         info: jest.fn(),
         warn: jest.fn(),
@@ -238,8 +239,8 @@ describe('OperationManager - Execution History', () => {
         expect(history).toHaveLength(5);
     });
 
-    test('ring buffer evicts oldest entry after 101 pushes (max 100)', () => {
-        for (let i = 0; i < 101; i++) {
+    test('history keeps the newest 2000 entries after 2001 pushes (hard cap, D-12)', () => {
+        for (let i = 0; i < 2001; i++) {
             operationManager.addHistory({
                 taskId: `t-${i}`,
                 operationId: `op-${i}`,
@@ -252,11 +253,11 @@ describe('OperationManager - Execution History', () => {
         }
 
         const history = operationManager.getHistory();
-        expect(history).toHaveLength(100);
+        expect(history).toHaveLength(2000);
         // Oldest entry (t-0) should be evicted
         expect(history[0].taskId).toBe('t-1');
         // Newest entry should be the last one
-        expect(history[history.length - 1].taskId).toBe('t-100');
+        expect(history[history.length - 1].taskId).toBe('t-2000');
     });
 
     test('getHistory(1) returns only entries from last 1 hour', () => {
