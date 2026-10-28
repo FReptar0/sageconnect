@@ -334,13 +334,40 @@ Plans:
 | 22. Botones ejecucion x tarea | v2.4      | 0/4            | Planned  | —          |
 | 23. Boton invoca importador   | v2.4      | 4/4            | Complete | 2026-09-07 |
 | 24. Paginar descarga CFDIs    | v2.4      | 4/4            | Complete | 2026-10-16 |
+| 25. Panel de ejecucion       | v2.4      | 0/13           | Planned  | —          |
 
 ### Phase 25: Panel de ejecucion con historial real de corridas
 
-**Goal:** [To be planned]
-**Requirements**: TBD
+**Milestone:** v2.4 (TBD) — rama `feat/panel-ejecucion` (sale de `origin/master` `b0b40e7`; no se fusiona a `master` hasta que los reintentos, CONT-26-18, estén instalados en producción)
+**Goal:** La página del botón (`/ejecucion.html`) pasa a ser un panel que muestra el estado real de cada ejecución —pasos en vivo, resultado correcto o con error según sus pasos, origen botón o automática— con un historial de 7 días que sobrevive a los reinicios del servicio, sin tocar la base de datos.
+**Requirements:** [REQ-25-01, REQ-25-02, REQ-25-03, REQ-25-04, REQ-25-05, REQ-25-06, REQ-25-07, REQ-25-08, REQ-25-09, REQ-25-10, REQ-25-11, REQ-25-12] (detalle en `25-SPEC.md`)
 **Depends on:** Phase 24
-**Plans:** 0 plans
+**Plans:** 13 plans (7 waves)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 25 to break down)
+**Wave 1**
+- [ ] 25-01-PLAN.md — Línea base + HistoryQuery.js puro: registro compacto, filtros, páginas, resumen, búsqueda por operationId y CSV con BOM [wave 1]
+- [ ] 25-03-PLAN.md — GET /api/system/info (versión, build, servidor, entorno, empresas) y `/` redirige al panel [wave 1]
+- [ ] 25-04-PLAN.md — Preact 10.29.8 + htm 3.1.1 copiados en public/js/vendor con SHA-256 verificado (aprobación de la descarga) [wave 1]
+- [ ] 25-05-PLAN.md — Funciones puras de la página: formatos y cortes de día en hora de México, motivos, filtros y páginas [wave 1]
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 25-02-PLAN.md — OperationManager: pasos por operationId, success según los pasos, origen en el candado, archivo de 7 días que nunca detiene el ciclo (D-14, cambio 1 de 3) [wave 2]
+- [ ] 25-08-PLAN.md — Funciones puras: segmentos de la barra de pasos, estados S0-S6, franja, avisos, detalle y mosaicos [wave 2]
+- [ ] 25-09-PLAN.md — Cascarón sin Bootstrap con import map, estilo «Clara», íconos y cliente HTTP propio [wave 2]
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 25-06-PLAN.md — Origen 'cron' en el tick, carga del historial al arrancar y pruebas del tick con el OperationManager real (D-14, cambio 2 de 3) [wave 3]
+- [ ] 25-07-PLAN.md — API del historial (rango, resumen, CSV, detalle) y origen 'manual' en el disparo (D-14, cambio 3 de 3) [wave 3]
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 25-10-PLAN.md — Estado, botón, pasos en vivo y avisos + vista previa local y prueba de humo con Chrome sin ventana [wave 4]
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 25-11-PLAN.md — Historial con filtros, días, páginas, detalle y CSV; resumen de hoy, mosaicos y pie [wave 5]
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 25-12-PLAN.md — Guía de operación, compuerta final local y revisión visual con Yahir (punto de control) [wave 6]
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 25-13-PLAN.md — Prueba en zcl-rds-test después de CONT-26-18 (diferida, puntos de control) [wave 7]

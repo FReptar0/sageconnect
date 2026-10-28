@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.4
 milestone_name: Retry policies
-status: planning
-stopped_at: Phase 25 UI-SPEC approved
-last_updated: "2026-10-28T05:29:11.859Z"
-last_activity: 2026-09-10
+status: executing
+stopped_at: Phase 25 planned (13 plans, plan check passed)
+last_updated: "2026-10-28T15:30:47.752Z"
+last_activity: 2026-10-28 -- Phase 25 planning complete
 progress:
   total_phases: 9
   completed_phases: 7
-  total_plans: 39
+  total_plans: 52
   completed_plans: 40
-  percent: 100
+  percent: 77
 ---
 
 # Project State
@@ -25,7 +25,7 @@ See: .planning/PROJECT.md (updated 2026-04-29 after v2.3 milestone)
 
 ## Current Position
 
-Phase: 21
+Phase: 25 (panel-de-ejecucion-con-historial-real-de-corridas) — planeada 2026-10-28 (13 planes en 7 olas; la revisión del plan pasó en la segunda vuelta)
 Plan: Not started
 
 **2026-10-26 — `origin/master` fusionado en `feat/reintentos`** para preparar la liberación de los reintentos (20 a 20.6). Trae el botón de ejecución (fases 22/23, PR #27) y la paginación de la descarga de CFDIs (fase 24, PR #28; cierre `f672bd1`, COMPLETA el 2026-10-16), las dos ya instaladas en producción (dist `9313354`, 20-oct). Su estado detallado vive en `.planning/phases/23-*/` y `.planning/phases/24-*/`. Plan acordado: fusionar a `master` y probar en `zcl-rds-test` esta semana, control de cambios después de la prueba, producción la semana del 2-nov.
@@ -60,7 +60,8 @@ Plan: Not started
 **Lo que hay que saber para no romperlo:** (1) el bloque de `forResponse` es **independiente**, no un `await` dentro del `try` del cierre de mes: si `dispatchEomIfDue` lanza, su catch se dispara y el reporte quincenal no correría — Q3-04 pide interruptores independientes y eso implica dominios de fallo independientes. Los casos 9 y 10 de `tests/integration/payment-report-dispatch.test.js` prueban las dos direcciones. (2) La guarda D-12 de `tests/integration/timeout-logging.test.js` fija **por conteo** cuántos `await withStepTimeout(` hay en `background.js`; el bloque nuevo la subió de 8 a **9** y se le añadieron las dos aserciones espejo. Quien añada otro paso envuelto tendrá que subirla otra vez — es a propósito. (3) El mock de config de `background.forResponse.stepTimeout.test.js` lleva `paymentReport.enabled: **false**`, no `true` como decía el plan: el reloj fijo que esa suite inyecta cae exactamente en la hora 18 local y la suite **no mockea `SQLServerConnection`**, así que `true` habría abierto la compuerta y lanzado una conexión real a base de datos desde una prueba unitaria (HANDOFF §6). (4) Ni el JSDoc ni los comentarios pueden contener las cadenas `sendAdminAlert` (fuera del require y del único uso en cierre de mes) ni `__step = 'paymentReport'`, porque los criterios las cuentan con `grep` sobre el archivo entero; ambas explicaciones están reescritas en prosa.
 **Ola 3 — 20.5-04 EJECUTADO (Q3-01, Q3-02, la mitad de OCs de Q3-04).** `src/controller/PortalOC_Creator.js` gana un acumulador `poAlerts` function-scoped junto a los contadores del tick, dos sitios de captura —el fallo de Joi y el del POST— y **un solo** `await sendOperatorReport` colocado DESPUÉS de la línea `[PORTAL-CHECK-SUMMARY]`, fuera del bucle: un viaje SMTP por tick sin importar cuántas OCs fallaron. **D-03 es la decisión que este plan vuelve irreversible:** el estado «ya se alertó» es **DERIVADO** —se alerta cuando el `errorCount` PREVIO de la OC es 0, leído del Map que la 20.3 ya construye del mismo SELECT— así que no hay centinela por OC ni colección en scope de módulo, es decir **cero estado nuevo** frente a una tabla con 3,313 filas `ERROR` (CLAUDE.md §3). De ahí sale D-04 gratis: toda OC del rezago llega con `errorCount > 0` y **el primer tick tras el despliegue emite cero alertas** — probado con fixtures a `errorCount` 1 y 7 que además **sí llegan al POST y fallan**, para que el silencio sea atribuible a la condición derivada y no a un camino que se quedó corto. 21 casos nuevos en `tests/controller/PortalOC_Creator.po-alert.test.js` (12 de comportamiento + 9 guardas), con `EomNotification` **sin mockear** para que el HTML asegurado sea el que recibiría el operador.
 
-Status: **Fase 20.6 EJECUTADA, pero NO COMPLETA.** Los cinco planes en tierra y las once casillas del SPEC cerradas por código (reparto: requisito 4 → 20.6-01; 1, 2 y 3 → 20.6-02; 6 → 20.6-03; 1, 2 y 5 → 20.6-04; 3 y 7 → 20.6-05; el 8 lo sostuvieron los cinco; la tabla casilla por casilla está al final de `20.6-05-SUMMARY.md`). La **verificación independiente** (`20.6-VERIFICATION.md`, commit `96aec63`) da **gaps_found, 7 de 8**, y la **revisión de código** (`20.6-REVIEW.md`, commit `76d43f3`) da 1 bloqueante + 6 advertencias + 6 informativos. Regresión limpia y medida tres veces de forma independiente: **6 suites rojas / 42 verdes / 48; 7 rojos / 1 saltado / 732 verdes / 740**, conjunto rojo idéntico POR NOMBRE a la línea base de CLAUDE.md §6 (`PaymentReconciliation`, `TransformTime`, `config`, `no-process-exit`, `enforcement-wiring`, `operation-manager`). Cero fallas nuevas en 633 líneas añadidas.
+Status: Ready to execute
+**Estado anterior de esta línea (fase 20.6), conservado al planear la fase 25:** **Fase 20.6 EJECUTADA, pero NO COMPLETA.** Los cinco planes en tierra y las once casillas del SPEC cerradas por código (reparto: requisito 4 → 20.6-01; 1, 2 y 3 → 20.6-02; 6 → 20.6-03; 1, 2 y 5 → 20.6-04; 3 y 7 → 20.6-05; el 8 lo sostuvieron los cinco; la tabla casilla por casilla está al final de `20.6-05-SUMMARY.md`). La **verificación independiente** (`20.6-VERIFICATION.md`, commit `96aec63`) da **gaps_found, 7 de 8**, y la **revisión de código** (`20.6-REVIEW.md`, commit `76d43f3`) da 1 bloqueante + 6 advertencias + 6 informativos. Regresión limpia y medida tres veces de forma independiente: **6 suites rojas / 42 verdes / 48; 7 rojos / 1 saltado / 732 verdes / 740**, conjunto rojo idéntico POR NOMBRE a la línea base de CLAUDE.md §6 (`PaymentReconciliation`, `TransformTime`, `config`, `no-process-exit`, `enforcement-wiring`, `operation-manager`). Cero fallas nuevas en 633 líneas añadidas.
 
 **CR-01 — EL HUECO BLOQUEANTE, y por qué esta fase lo creó.** El requisito 7 se cumple en su LETRA (la rama es alcanzable y `tests/integration/eom-dispatch.test.js:207` la ejercita) y falla en lo que protege. Al volver alcanzable el `catch` de `dispatchEomIfDue`, el plan 20.6-05 puso en producción un `await sendAdminAlert(...)` en `src/background.js:476`, y `src/utils/AdminEmailSender.js:37-41` arma su transporte con `{host, port, secure}` y **nada más**: cero de los tres timeouts de `MAIL_TIMEOUT_MS`. Medido contra la librería instalada, no contra la documentación (`node_modules/nodemailer/lib/smtp-connection/index.js`, 6.9.16): `socketTimeout` por omisión **600000 ms** contra `STEP_TIMEOUT_MS` **300000 ms** (`src/config.js:237`). Un SMTP que acepta el TCP y se queda mudo se come el paso `eomDispatch` entero y le sobrevive como continuación fantasma, con el candado en 14 min contra una cadencia de 15. **Mientras el `catch` fue código muerto la invariante de CLAUDE.md §9 se sostenía por vacío; esta fase la puso en producción**, y el propio SPEC de la fase declara que §9 no se toca. **Lo que el ejecutor del 20.6-05 sí verificó y por qué no bastó:** comprobó que `sendAdminAlert` nunca LANZA (envuelve su cuerpo en `try`/`catch`), que es la pregunta correcta sobre seguridad de excepciones — pero la cota de TIEMPO es una pregunta distinta y ortogonal, y ésa nadie la hizo. Es el molde a copiar para futuras resurrecciones de código muerto: preguntar por las dos.
 
@@ -97,7 +98,7 @@ Total phases: 21 (Phases 20-21 active this milestone)
 Next: `/gsd-verify-work 20.4` — la fase 20.4 tiene sus **cuatro** planes en tierra y los cuatro SUMMARY escritos. El 20.4-04-SUMMARY trae la tabla de mapeo SPEC↔aceptación de las 14 casillas y la evidencia de los cuatro controles negativos, escrita para ese comando. **Lo que queda vivo de la fase, para quien la verifique:** (1) confirmación en vivo en el servidor de pruebas antes de la migración de octubre — HANDOFF §6, no hay staging que ejercite el portal real; (2) el criterio de escalamiento que fija el propio SPEC: si `deferred=` se mantiene distinto de cero en ticks consecutivos, la programación justa de las OCs diferidas se vuelve un hallazgo con su propia fase; (3) `D-ITEM-01` y `D-ITEM-02` en `deferred-items.md` siguen abiertos y son decisión del usuario.
 **Hallazgo de la ola 2, SALDADO por la ola 4:** el punto ciego de D-07 —revertir la condición ensanchada de emisión del resumen a la anterior— pasaba los **55** tests de los tres archivos de este controlador y no lo tocaba ninguna de las 14 casillas del SPEC. La ola 4 lo cerró con **dos** casos, no uno: el del presupuesto consumido por el SELECT (cero sondas y aun así se emite resumen) y su **control complementario** (nada sondeado y nada diferido ⇒ no se emite nada). El par se midió diferencial: revertir la condición pone roja **sólo** la primera, ensancharla hasta emitir siempre pone roja **sólo** la segunda. Ya no hay ningún comportamiento de esta fase que pueda revertirse en silencio.
 También pendiente: `/gsd-verify-work 20.3` — la fase 20.3 tiene sus cuatro planes en tierra y el 20.3-04-SUMMARY trae la tabla de mapeo SPEC↔aceptación escrita para ese comando. No lo cierra este plan.
-Last activity: 2026-09-10
+Last activity: 2026-10-28 -- Phase 25 planning complete
 Test suite baseline for Phase 20.3 execution — **measured fresh 2026-07-28 by the plan-checker**: `npm test` reports **6 failed suites / 7 failed tests of 500** (492 passed). Same failing-suite set as always (`PaymentReconciliation`, `TransformTime`, `no-process-exit`, `enforcement-wiring` + the `config` / `operation-manager` Jest worker crashes) — the CLAUDE.md §6 baseline. **This is the pass bar for 20.3: the same set, no NEW failures.** (Prior reading after 20.2-01 was 6/7 of 485 with 477 passed; the totals grew with 20.2's added suites, the failing set did not.)
 **Reading after 20.3-01 (2026-07-29): 6 failed suites / 7 failed tests of 522** (514 passed, 1 skipped) — same failing set, verified by name; **35 passed suites vs 34**, i.e. one new green suite and +22 tests. This is the new comparison point for 20.3-02.
 **Reading after 20.3-02 (2026-07-29): identical — 6 failed suites / 35 passed / 41 total, 7 failed / 1 skipped / 514 passed / 522 total.** By design: that plan added assertions, not tests. Failing set re-verified by name (`PaymentReconciliation`, `TransformTime`, `no-process-exit`, `enforcement-wiring` + the `config` / `operation-manager` worker crashes). Still the comparison point for 20.3-03 — but note that 20.3-03 legitimately CHANGES it, since it lands the D-07b mock repair and a new structural-guard suite.
@@ -244,7 +245,7 @@ Decisions recorded during v2.4 execution (milestone-level history lives in `.pla
 
 **Deploy model (2026-07-22 — Yahir):** **todo junto** — ONE single deploy of the full retry + notification release (Q1 + Q2 + CLOSED + Q3 + 409). NOT Q1+Q2 alone. Because Q3 replaces the old Phase-20 EOM, `EOM_NOTIFICATION_ENABLED=false` is no longer needed. Full status/tracker: `.planning/phases/20.1-retry-policy-correction/20.1-RELEASE-STATUS.md`.
 
-**Status:** Ready to plan
+**Status:** Ready to execute
 
 ## Deferred Items
 
