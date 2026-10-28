@@ -334,7 +334,7 @@ Plans:
 | 22. Botones ejecucion x tarea | v2.4      | 0/4            | Planned  | —          |
 | 23. Boton invoca importador   | v2.4      | 4/4            | Complete | 2026-09-07 |
 | 24. Paginar descarga CFDIs    | v2.4      | 4/4            | Complete | 2026-10-16 |
-| 25. Panel de ejecucion       | v2.4      | 2/13 | In Progress|  |
+| 25. Panel de ejecucion       | v2.4      | 3/13 | In Progress|  |
 
 ### Phase 25: Panel de ejecucion con historial real de corridas
 
@@ -342,13 +342,13 @@ Plans:
 **Goal:** La página del botón (`/ejecucion.html`) pasa a ser un panel que muestra el estado real de cada ejecución —pasos en vivo, resultado correcto o con error según sus pasos, origen botón o automática— con un historial de 7 días que sobrevive a los reinicios del servicio, sin tocar la base de datos.
 **Requirements:** [REQ-25-01, REQ-25-02, REQ-25-03, REQ-25-04, REQ-25-05, REQ-25-06, REQ-25-07, REQ-25-08, REQ-25-09, REQ-25-10, REQ-25-11, REQ-25-12] (detalle en `25-SPEC.md`)
 **Depends on:** Phase 24
-**Plans:** 2/13 plans executed
+**Plans:** 3/13 plans executed
 
 Plans:
 **Wave 1**
 - [x] 25-01-PLAN.md — Línea base + HistoryQuery.js puro: registro compacto, filtros, páginas, resumen, búsqueda por operationId y CSV con BOM [wave 1]
 - [x] 25-03-PLAN.md — GET /api/system/info (versión, build, servidor, entorno, empresas) y `/` redirige al panel [wave 1]
-- [ ] 25-04-PLAN.md — Preact 10.29.8 + htm 3.1.1 copiados en public/js/vendor con SHA-256 verificado (aprobación de la descarga) [wave 1]
+- [x] 25-04-PLAN.md — Preact 10.29.8 + htm 3.1.1 copiados en public/js/vendor con SHA-256 verificado (aprobación de la descarga) [wave 1]
 - [ ] 25-05-PLAN.md — Funciones puras de la página: formatos y cortes de día en hora de México, motivos, filtros y páginas [wave 1]
 
 **Wave 2** *(blocked on Wave 1 completion)*
