@@ -1,0 +1,406 @@
+/**
+ * HistoryQuery — consultas puras sobre el historial de ejecuciones (fase 25).
+ *
+ * Convierte el arreglo de registros que guarda OperationManager en lo que piden
+ * el panel y el CSV: registro compacto, filtros por rango/origen/resultado,
+ * páginas, resumen del rango, búsqueda por operationId y textos de error sin el
+ * id de empresa del portal.
+ *
+ * Módulo sin dependencias: no requiere config ni ningún otro módulo de src/, así
+ * que lo usan las rutas, OperationManager y la vista previa local sin la
+ * configuración real. Always-on (CLAUDE.md §3): solo constantes congeladas y
+ * funciones; no crea temporizadores, listeners ni estado de módulo mutable.
+ *
+ * Forma de un registro: { taskId, operationId, startedAt, finishedAt, success,
+ * errors, summary, stuckOnStep?, stuckOnTenant?, source?, steps? }, con
+ * steps = [{ step, tenant, startedAt, finishedAt, error }] (tenant null para el
+ * importador). `tenants` es config.portal.tenants; aquí solo se leen id y database.
+ */
+
+/** Ventana de retención del historial: 7 días. OperationManager toma el valor de aquí. */
+const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Tope de registros que guarda OperationManager. */
+const MAX_HISTORY_RECORDS = 2000;
+
+const DEFAULT_PAGE_SIZE = 10;
+const MAX_PAGE_SIZE = 50;
+
+/** Pasos por empresa, en el orden de forResponse (src/background.js). */
+const CYCLE_STEPS = Object.freeze([
+    'buildProviders',
+    'downloadCFDI',
+    'checkPayments',
+    'uploadPayments',
+    'createPurchaseOrders',
+    'processOrderChanges',
+    'closePurchaseOrders',
+]);
+
+/** Paso global del importador (tenant null), al final del ciclo. */
+const IMPORTER_STEP = 'startChildProcess';
+
+/** Nombre visible de cada paso (25-UI-SPEC «Barra de pasos»). */
+const STEP_LABELS = Object.freeze({
+    buildProviders: 'Proveedores',
+    downloadCFDI: 'Facturas',
+    checkPayments: 'Complementos',
+    uploadPayments: 'Pagos',
+    createPurchaseOrders: 'OC nuevas',
+    processOrderChanges: 'Cambios en OC',
+    closePurchaseOrders: 'Cierre de OC',
+    startChildProcess: 'Registro en Sage',
+});
+
+/** Encabezados del CSV, en orden (25-UI-SPEC «CSV»). */
+const CSV_HEADERS = Object.freeze([
+    'Inicio',
+    'Fin',
+    'Origen',
+    'Duración',
+    'Duración (s)',
+    'Pasos correctos',
+    'Pasos totales',
+    'Resultado',
+    'Paso con error',
+    'Empresa',
+    'Motivo',
+    'Operación',
+]);
+
+/** Valores cerrados de los filtros; cualquier otro valor no filtra. */
+const ORIGINS = Object.freeze(['manual', 'cron']);
+const RESULTS = Object.freeze(['ok', 'error']);
+
+/**
+ * Convierte una fecha a milisegundos.
+ * @param {Date|string|number} value
+ * @returns {number|null} ms, o null si no es una fecha válida.
+ */
+function toMs(value) {
+    let ms = null;
+    if (value instanceof Date) {
+        ms = value.getTime();
+    } else if (typeof value === 'string') {
+        ms = Date.parse(value);
+    } else if (typeof value === 'number') {
+        ms = value;
+    }
+    return typeof ms === 'number' && Number.isFinite(ms) ? ms : null;
+}
+
+function validTenants(tenants) {
+    if (!Array.isArray(tenants)) return [];
+    return tenants.filter((t) => t
+        && typeof t.id === 'string' && t.id !== ''
+        && typeof t.database === 'string' && t.database !== '');
+}
+
+/**
+ * Nombre de la base de Sage 300 de una empresa del portal.
+ * @param {string|null} tenantId - id de empresa del portal.
+ * @param {Array<{id: string, database: string}>} tenants
+ * @returns {string|null}
+ */
+function companyOf(tenantId, tenants) {
+    if (tenantId === null || tenantId === undefined || !Array.isArray(tenants)) return null;
+    const found = tenants.find((t) => t && t.id === tenantId);
+    return found && typeof found.database === 'string' && found.database !== '' ? found.database : null;
+}
+
+function escapeRegExp(text) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Sustituye cada id de empresa configurado por su base, solo como token completo
+ * (no precedido ni seguido por letra, dígito, '_' o '-'). El resto del texto queda
+ * igual, incluido el centinela 'Step timeout after …'. Lo que no es cadena vuelve igual.
+ * @param {*} text
+ * @param {Array<{id: string, database: string}>} tenants
+ * @returns {*}
+ */
+function replaceTenantIds(text, tenants) {
+    if (typeof text !== 'string') return text;
+    const list = validTenants(tenants);
+    if (list.length === 0) return text;
+    const byId = Object.create(null);
+    for (const t of list) byId[t.id] = t.database;
+    // Los ids más largos primero: una sola pasada, sin volver a sustituir lo ya sustituido.
+    const alternatives = Object.keys(byId)
+        .sort((a, b) => b.length - a.length)
+        .map(escapeRegExp)
+        .join('|');
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${alternatives})(?![\\p{L}\\p{N}_-])`, 'gu');
+    return text.replace(pattern, (match) => byId[match]);
+}
+
+/**
+ * Texto de un error de paso, como lo guarda el historial:
+ * «paso (base): mensaje» o «paso: mensaje» (paso global o empresa desconocida).
+ * Nunca lleva el id de la empresa.
+ * @param {string} step
+ * @param {*} error
+ * @param {string|null} tenantId
+ * @param {Array<{id: string, database: string}>} tenants
+ * @returns {string}
+ */
+function stepErrorText(step, error, tenantId, tenants) {
+    const text = replaceTenantIds(String(error), tenants);
+    const base = companyOf(tenantId, tenants);
+    return base ? `${step} (${base}): ${text}` : `${step}: ${text}`;
+}
+
+/**
+ * Duración del registro en ms (finishedAt − startedAt) o null.
+ * @param {Object} record
+ * @returns {number|null}
+ */
+function durationMsOf(record) {
+    if (!record || typeof record !== 'object') return null;
+    const start = toMs(record.startedAt);
+    const end = toMs(record.finishedAt);
+    if (start === null || end === null || end < start) return null;
+    return end - start;
+}
+
+/**
+ * Total de segmentos de la barra de pasos: 7 × empresas + 1 (el importador).
+ * Empresas = las configuradas; sin ellas, las distintas que aparecen en los pasos;
+ * sin ninguna, 1.
+ * @param {Array} steps
+ * @param {Array} tenants
+ * @returns {number}
+ */
+function stepsTotalFor(steps, tenants) {
+    let n = 0;
+    if (Array.isArray(tenants) && tenants.length > 0) {
+        n = tenants.length;
+    } else if (Array.isArray(steps)) {
+        const seen = [];
+        for (const s of steps) {
+            if (s && s.tenant !== null && s.tenant !== undefined && !seen.includes(s.tenant)) {
+                seen.push(s.tenant);
+            }
+        }
+        n = seen.length;
+    }
+    if (n === 0) n = 1;
+    return CYCLE_STEPS.length * n + 1;
+}
+
+function firstError(record) {
+    return Array.isArray(record.errors) && record.errors.length > 0 ? record.errors[0] : null;
+}
+
+/**
+ * Registro compacto para la tabla (D-15): sin la lista de pasos ni ids de empresa.
+ * Prioridad del paso con error: (1) el primer paso con error; (2) el paso atorado
+ * de un tiempo agotado; (3) el último paso abierto de un registro fallido; (4) ninguno.
+ * @param {Object} record
+ * @param {Array} tenants
+ * @returns {Object}
+ */
+function toCompactRecord(record, tenants) {
+    const r = record && typeof record === 'object' ? record : {};
+    const success = r.success === true;
+    const hasSteps = Array.isArray(r.steps);
+    const steps = hasSteps ? r.steps.filter((s) => s && typeof s === 'object') : [];
+    const errors = Array.isArray(r.errors) ? r.errors.map((e) => replaceTenantIds(e, tenants)) : [];
+
+    const compact = {
+        taskId: r.taskId,
+        operationId: r.operationId,
+        startedAt: r.startedAt,
+        finishedAt: r.finishedAt,
+        durationMs: durationMsOf(r),
+        success,
+        summary: r.summary,
+        errors,
+    };
+    if (typeof r.source === 'string') compact.source = r.source;
+    compact.hasSteps = hasSteps;
+    compact.stepsOk = hasSteps
+        ? steps.filter((s) => s.finishedAt !== null && s.finishedAt !== undefined && !s.error).length
+        : null;
+    compact.stepsTotal = hasSteps ? stepsTotalFor(steps, tenants) : null;
+
+    let failedStep = null;
+    let failedCompany = null;
+    let failedReason = null;
+    const withError = steps.find((s) => s.error);
+    const open = steps.filter((s) => s.finishedAt === null || s.finishedAt === undefined);
+    if (withError) {
+        failedStep = withError.step;
+        failedCompany = companyOf(withError.tenant, tenants);
+        failedReason = withError.error;
+    } else if (!success && r.stuckOnStep) {
+        failedStep = r.stuckOnStep;
+        failedCompany = companyOf(r.stuckOnTenant, tenants);
+        failedReason = firstError(r);
+    } else if (!success && open.length > 0) {
+        const last = open[open.length - 1];
+        failedStep = last.step;
+        failedCompany = companyOf(last.tenant, tenants);
+        failedReason = firstError(r);
+    } else if (!success) {
+        failedReason = firstError(r);
+    }
+    compact.failedStep = failedStep;
+    compact.failedCompany = failedCompany;
+    compact.failedReason = replaceTenantIds(failedReason, tenants);
+    return compact;
+}
+
+function compareRecords(a, b) {
+    const diff = toMs(b.startedAt) - toMs(a.startedAt);
+    if (diff !== 0) return diff;
+    const fa = toMs(a.finishedAt);
+    const fb = toMs(b.finishedAt);
+    return (fb === null ? -Infinity : fb) - (fa === null ? -Infinity : fa);
+}
+
+/**
+ * Copia filtrada y ordenada (inicio descendente; a igual inicio, fin descendente).
+ * Piso: nowMs − RETENTION_MS (gana sobre un `from` anterior). `to` es exclusivo.
+ * origin ('manual' | 'cron') compara contra record.source; result 'ok' | 'error'.
+ * Los cortes de día los manda el navegador (D-17): aquí solo se compara startedAt.
+ * @param {Array} records
+ * @param {{from?, to?, origin?, result?}} opts
+ * @param {number} nowMs
+ * @returns {Array}
+ */
+function filterHistory(records, opts, nowMs) {
+    if (!Array.isArray(records)) return [];
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const now = toMs(nowMs) === null ? Date.now() : toMs(nowMs);
+    const from = toMs(o.from);
+    const floor = from === null ? now - RETENTION_MS : Math.max(now - RETENTION_MS, from);
+    const to = toMs(o.to);
+    const origin = ORIGINS.includes(o.origin) ? o.origin : null;
+    const result = RESULTS.includes(o.result) ? o.result : null;
+
+    return records
+        .filter((r) => {
+            if (!r || typeof r !== 'object') return false;
+            const start = toMs(r.startedAt);
+            if (start === null || start < floor) return false;
+            if (to !== null && start >= to) return false;
+            if (origin !== null && r.source !== origin) return false;
+            if (result === 'ok' && r.success !== true) return false;
+            if (result === 'error' && r.success === true) return false;
+            return true;
+        })
+        .sort(compareRecords);
+}
+
+function toPositiveInt(value) {
+    const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+    if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+    const i = Math.floor(n);
+    return i >= 1 ? i : null;
+}
+
+/**
+ * Una página del historial filtrado, con registros compactos y el total.
+ * @param {Array} records
+ * @param {{from?, to?, origin?, result?, page?, pageSize?}} opts
+ * @param {number} nowMs
+ * @param {Array} tenants
+ * @returns {{executions: Array, total: number, page: number, pageSize: number}}
+ */
+function queryHistory(records, opts, nowMs, tenants) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const page = toPositiveInt(o.page) || 1;
+    const pageSize = Math.min(toPositiveInt(o.pageSize) || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
+    const filtered = filterHistory(records, o, nowMs);
+    const start = (page - 1) * pageSize;
+    return {
+        executions: filtered.slice(start, start + pageSize).map((r) => toCompactRecord(r, tenants)),
+        total: filtered.length,
+        page,
+        pageSize,
+    };
+}
+
+/**
+ * Resumen del rango (conteos y duración promedio) y, dentro de los 7 días sin
+ * importar el rango, la última correcta, el último error y el último registro.
+ * @param {Array} records
+ * @param {{from?, to?}} range
+ * @param {number} nowMs
+ * @param {Array} tenants
+ * @returns {{total, ok, error, avgDurationMs, lastOk, lastError, latest}}
+ */
+function summarizeHistory(records, range, nowMs, tenants) {
+    const r = range && typeof range === 'object' ? range : {};
+    const inRange = filterHistory(records, { from: r.from, to: r.to }, nowMs);
+    const ok = inRange.filter((x) => x.success === true).length;
+    const durations = inRange.map(durationMsOf).filter((d) => d !== null);
+    const avgDurationMs = durations.length > 0
+        ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
+        : null;
+
+    const retained = filterHistory(records, {}, nowMs);
+    const lastOk = retained.find((x) => x.success === true);
+    const lastError = retained.find((x) => x.success !== true);
+    const latest = retained[0];
+
+    return {
+        total: inRange.length,
+        ok,
+        error: inRange.length - ok,
+        avgDurationMs,
+        lastOk: lastOk ? toCompactRecord(lastOk, tenants) : null,
+        lastError: lastError ? toCompactRecord(lastError, tenants) : null,
+        latest: latest ? toCompactRecord(latest, tenants) : null,
+    };
+}
+
+/**
+ * Registros completos (con pasos) de un operationId, fin descendente. Puede haber
+ * dos: el corte por tiempo y el final real de la misma ejecución. Devuelve copias.
+ * @param {Array} records
+ * @param {string} operationId
+ * @returns {Array}
+ */
+function findHistoryRecords(records, operationId) {
+    if (!Array.isArray(records)) return [];
+    return records
+        .filter((r) => r && typeof r === 'object' && r.operationId === operationId)
+        .map((r) => {
+            const copy = { ...r };
+            if (Array.isArray(r.steps)) {
+                copy.steps = r.steps.map((s) => (s && typeof s === 'object' ? { ...s } : s));
+            }
+            if (Array.isArray(r.errors)) copy.errors = r.errors.slice();
+            return copy;
+        })
+        .sort((a, b) => {
+            const fa = toMs(a.finishedAt);
+            const fb = toMs(b.finishedAt);
+            return (fb === null ? -Infinity : fb) - (fa === null ? -Infinity : fa);
+        });
+}
+
+module.exports = {
+    RETENTION_MS,
+    MAX_HISTORY_RECORDS,
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    CYCLE_STEPS,
+    IMPORTER_STEP,
+    STEP_LABELS,
+    CSV_HEADERS,
+    toMs,
+    companyOf,
+    replaceTenantIds,
+    stepErrorText,
+    durationMsOf,
+    stepsTotalFor,
+    toCompactRecord,
+    filterHistory,
+    queryHistory,
+    summarizeHistory,
+    findHistoryRecords,
+};
