@@ -184,7 +184,8 @@ describe('CronScheduler', () => {
 
             expect(mockOperationManager.acquireLock).toHaveBeenCalledWith(
                 'background-cycle',
-                MOCK_UUID
+                MOCK_UUID,
+                { source: 'cron' }
             );
             expect(mockForResponse).toHaveBeenCalledWith({
                 operationId: MOCK_UUID,
