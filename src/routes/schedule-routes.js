@@ -247,7 +247,8 @@ router.post(
         const { taskId } = req.params;
         const operationId = crypto.randomUUID();
 
-        const locked = operationManager.acquireLock(taskId, operationId);
+        // D-10 (fase 25): el origen viaja con el candado; OperationManager lo copia al registro.
+        const locked = operationManager.acquireLock(taskId, operationId, { source: 'manual' });
         if (!locked) {
             return res.status(409).json(
                 errorResult(

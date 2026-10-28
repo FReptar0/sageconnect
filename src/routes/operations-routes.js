@@ -13,6 +13,7 @@
  *         [operationType]: {
  *           operationId: string,
  *           startedAt:   string (ISO),
+ *           source?:     'manual' | 'cron' (fase 25, D-10: botón o cron; falta si no se dio),
  *           stepProgress: Array<{ step, tenant, startedAt, finishedAt, error }>
  *         }
  *       }
