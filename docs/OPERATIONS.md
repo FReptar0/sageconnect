@@ -60,7 +60,7 @@ The history is a single JSON file directly under the configured `LOG_PATH`, next
 ```
 
 - **Retention:** the last **7 days**, with a hard cap of **2,000 records** (the newest are kept). At the default 15-minute cadence, 7 days are about 672 cycles. Older records are dropped when the service starts and every time a record is added.
-- **Writes:** the whole file is rewritten, through a temporary file and a rename, every time a record is added (a cycle ends, the lock is auto-released or force-released, or a tick is skipped because the license is not valid).
+- **Writes:** the whole file is rewritten, through a temporary file and a rename, every time a record is added (a cycle ends, the lock is auto-released or force-released, or a tick is skipped because the license is not valid). The temporary file is flushed to disk (fsync) before the rename, so a power cut cannot leave a renamed file without its contents.
 - **Restarts and deploys:** the service reloads the file at startup. A deploy does not touch it: the dist repo ignores `logs/`, and `git reset --hard` never deletes ignored or untracked files (a `LOG_PATH` outside the install directory is not touched at all).
 - **Not recorded:** a cycle cut off halfway by a service restart or a crash. The record is written when the cycle ends.
 
@@ -70,13 +70,24 @@ The history writes its lines to `<LOG_PATH>\sageconnect\<YYYY-MM-DD>\OperationMa
 |------|---------|
 | `[HISTORY] load path=… registros=N descartados=M` | Startup: N records loaded; M were older than 7 days and were dropped. |
 | `[HISTORY] load path=… sin archivo previo; historial vacío` | Startup with no file yet: expected on the first start after installing this version, or after the file was deleted. |
-| `[HISTORY] load-failed path=… motivo=ilegible` or `motivo=demasiado-grande` (warn) | The file is damaged, or larger than 32 MiB. The service starts anyway, with an empty history. |
+| `[HISTORY] load-failed path=… motivo=… code=… apartado=<LOG_PATH>\historial-ejecuciones.json.ilegible; historial vacío` (warn) | Startup: the file could not be read. The service moved it aside, untouched, under that name and starts anyway, with an empty history that goes to a new file. |
+| `[HISTORY] load-failed path=… motivo=… code=… solo-memoria code-apartar=…; el archivo no se toca; historial vacío` (warn) | Startup: the file could not be read and could not be moved aside either. The history stays in memory only, and the service does not touch the file until the next restart. |
 | `[HISTORY] write-failed path=… err=<code>; el registro queda en memoria` (warn) | A write failed (disk full, permissions, the file locked by another program). |
 | `[HISTORY] enrich-failed` or `[HISTORY] add-failed` (warn) | A record could not be built or stored. Rare: escalate with the log line. |
 
+In both `load-failed` lines, `motivo=` says why the file could not be loaded:
+
+- `ilegible`: the content is damaged (it is not valid JSON, or it is not a history file).
+- `demasiado-grande`: the file is larger than 32 MiB; it is not read at all.
+- `error-de-lectura`: the file exists but could not be read. `code=` carries the system error: `EBUSY` or `EPERM` when a backup, the antivirus or an editor has the file open, `EACCES` when the service account lacks permissions.
+
+`code=-` means there is no system error code (`ilegible` and `demasiado-grande`). In the `solo-memoria` line, `code-apartar=` is the error of the attempt to move the file aside.
+
 ### If something goes wrong with the file
 
-- **Damaged or larger than 32 MiB:** the service starts with an empty history and logs `[HISTORY] load-failed`; nothing else is affected. The next cycle that ends overwrites the damaged file with the new history, so if a developer needs to look at the damaged file, copy it somewhere else before that.
+- **Damaged, larger than 32 MiB or locked at startup:** the service never writes over a file it could not read. It starts with an empty history, logs `[HISTORY] load-failed` and moves the file aside, in the same folder, to `historial-ejecuciones.json.ilegible`; nothing else is affected. There is only one such copy: the next startup that cannot read the file replaces it, so if you want to keep it, copy it to another folder before then. The service never reads the `.ilegible` copy; delete it once nobody needs it. If the file cannot even be moved aside (the line says `solo-memoria`), the history stays in memory only and the file is left exactly as it was.
+- **To recover a file that was only locked** (`motivo=error-de-lectura` with `apartado=`): stop the service, rename `historial-ejecuciones.json.ilegible` back to `historial-ejecuciones.json`, replacing the new file (it only holds the runs recorded since that startup), and start the service. A damaged or oversized file renamed back is just moved aside again at the next startup.
+- **`solo-memoria`:** remove the cause (close the program that holds the file open, or fix the permissions of the service account on `LOG_PATH`) and restart the service. After the restart the service loads the untouched file as usual; the runs recorded in the meantime were only in memory and are lost with that restart.
 - **A write fails:** the result of the cycle does not change, the lock is released on time and the record stays in memory (the panel and the API still show it). The next write that works rewrites the whole file from memory and repairs it. Records that were never written are lost only if the service restarts before that.
 - **To start the history over:** stop the service, delete (or move away) the file, start the service. Deleting it while the service runs does nothing useful: the next cycle that ends writes back everything still in memory.
 - The history never stops or delays a cycle, and it does not touch the database.
