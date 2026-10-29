@@ -1,17 +1,28 @@
 /**
- * HistoryStore - armado y archivo del historial de ejecuciones (fase 25, plan 25-02).
+ * HistoryStore - armado y archivo del historial de ejecuciones (fase 25, planes 25-02 y 25-14).
  *
  * - enrichHistoryRecord: copia los pasos de la operación al registro, ajusta
  *   success y arma errors como «paso (base): motivo» sin ids de empresa (H-7).
  * - pruneHistory / capHistory: 7 días y tope de 2,000.
- * - loadHistoryFile: nunca lanza. saveHistoryFile: escritura atómica que deja
- *   propagar el error a quien la llama (OperationManager lo atrapa).
+ * - loadHistoryFile: nunca lanza. Separa la E/S del contenido (25-14, WR-02):
+ *   'io-error', con el code del sistema, cuando el archivo existe pero no se
+ *   pudo consultar ni leer (otro programa lo tiene abierto, permisos);
+ *   'unreadable' y 'too-large' cuando el contenido no sirve.
+ * - saveHistoryFile: escribe con writeHistoryFileAtomically y deja propagar el
+ *   error a quien la llama (OperationManager lo atrapa).
+ * - writeHistoryFileAtomically: escritor propio del historial (temporal + fsync
+ *   + rename). El fsync pasa a disco los datos del temporal antes del rename:
+ *   sin él, un apagón puede dejar en NTFS el archivo ya renombrado pero sin
+ *   contenido. Los centinelas de fin de mes siguen con su escritor, sin cambios.
+ * - setAsideHistoryFile: aparta a <archivo>.ilegible lo que no se pudo leer al
+ *   arrancar, para que ninguna escritura lo pise; una sola copia (la siguiente
+ *   la reemplaza). Nunca lanza.
  *
  * Sin estado de módulo, sin temporizadores y sin disco al cargarse.
  */
 
 const fs = require('fs');
-const { writeSentinelAtomically, readSentinelPayload } = require('./EomNotification');
+const path = require('path');
 const {
     RETENTION_MS,
     MAX_HISTORY_RECORDS,
@@ -23,6 +34,8 @@ const HISTORY_FILE_NAME = 'historial-ejecuciones.json';
 const HISTORY_FILE_VERSION = 1;
 const MAX_ERROR_CHARS = 500;
 const MAX_HISTORY_FILE_BYTES = 32 * 1024 * 1024;
+// Copia apartada de un archivo que no se pudo leer al arrancar (25-14, WR-02).
+const UNREADABLE_SUFFIX = '.ilegible';
 // Registros sin origen (D-10): tiempo agotado y liberación forzada.
 const SOURCELESS_ERROR_CODES = Object.freeze(['Timeout', 'ManualForceRelease']);
 const VALID_SOURCES = Object.freeze(['manual', 'cron']);
@@ -134,19 +147,45 @@ function pruneHistory(records, nowMs) {
     return capHistory(kept);
 }
 
+/** Resultado de un error de E/S: el único que lleva code (25-14, WR-02). */
+function ioErrorResult(err) {
+    return { status: 'io-error', code: (err && err.code) || null, records: [], dropped: 0 };
+}
+
 /**
  * Lee el archivo del historial. Nunca lanza.
- * @returns {{ status: 'loaded'|'missing'|'unreadable'|'too-large', records: Array, dropped: number }}
+ * 'io-error' (con su code) si el archivo existe pero la consulta de su tamaño o la
+ * lectura fallan: otro programa lo tiene abierto (EBUSY, EPERM) o faltan permisos
+ * (EACCES). 'too-large' (sin leer el contenido) y 'unreadable' (no es JSON o no
+ * trae un arreglo records) no llevan code.
+ * @returns {{ status: 'loaded'|'missing'|'unreadable'|'too-large'|'io-error', code?: string|null, records: Array, dropped: number }}
  */
 function loadHistoryFile(filePath, nowMs) {
     try {
         if (typeof filePath !== 'string' || !fs.existsSync(filePath)) {
             return { status: 'missing', records: [], dropped: 0 };
         }
-        if (fs.statSync(filePath).size > MAX_HISTORY_FILE_BYTES) {
+        let size;
+        try {
+            size = fs.statSync(filePath).size;
+        } catch (err) {
+            return ioErrorResult(err);
+        }
+        if (size > MAX_HISTORY_FILE_BYTES) {
             return { status: 'too-large', records: [], dropped: 0 };
         }
-        const payload = readSentinelPayload(filePath);
+        let text;
+        try {
+            text = fs.readFileSync(filePath, 'utf8');
+        } catch (err) {
+            return ioErrorResult(err);
+        }
+        let payload;
+        try {
+            payload = JSON.parse(text);
+        } catch (_err) {
+            return { status: 'unreadable', records: [], dropped: 0 };
+        }
         if (!payload || typeof payload !== 'object' || !Array.isArray(payload.records)) {
             return { status: 'unreadable', records: [], dropped: 0 };
         }
@@ -157,13 +196,54 @@ function loadHistoryFile(filePath, nowMs) {
     }
 }
 
-/** Escritura atómica (archivo temporal + rename). Deja propagar el error. */
+/**
+ * Escritura atómica del archivo del historial (25-14, WR-02): temporal, fsync y rename.
+ * El descriptor del temporal se cierra siempre (finally), aunque la escritura o el
+ * fsync fallen. Deja propagar cualquier error a quien la llama. Todas las llamadas
+ * van por el objeto fs (las pruebas espían sus funciones). Mismo formato de siempre:
+ * JSON con sangría de 2.
+ */
+function writeHistoryFileAtomically(filePath, payload) {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const tmp = filePath + '.tmp';
+    const fd = fs.openSync(tmp, 'w');
+    try {
+        fs.writeFileSync(fd, JSON.stringify(payload, null, 2), 'utf8');
+        fs.fsyncSync(fd);
+    } finally {
+        fs.closeSync(fd);
+    }
+    fs.renameSync(tmp, filePath);
+}
+
+/** Guarda { version, savedAt, records } con el escritor del historial. Deja propagar el error. */
 function saveHistoryFile(filePath, records) {
-    writeSentinelAtomically(filePath, {
+    writeHistoryFileAtomically(filePath, {
         version: HISTORY_FILE_VERSION,
         savedAt: new Date().toISOString(),
         records,
     });
+}
+
+/**
+ * Aparta a <archivo>.ilegible el archivo del historial que no se pudo leer al arrancar,
+ * para que la siguiente escritura no lo pise (25-14, WR-02). Una sola copia: el rename
+ * reemplaza una .ilegible previa (POSIX y Node en Windows reemplazan el destino), así
+ * que lo apartado no crece. Nunca lanza: si no puede apartarlo, devuelve el code.
+ * @param {string} filePath
+ * @returns {{ moved: boolean, target: string|null, code: string|null }}
+ */
+function setAsideHistoryFile(filePath) {
+    if (typeof filePath !== 'string') {
+        return { moved: false, target: null, code: null };
+    }
+    const target = filePath + UNREADABLE_SUFFIX;
+    try {
+        fs.renameSync(filePath, target);
+        return { moved: true, target, code: null };
+    } catch (err) {
+        return { moved: false, target: null, code: (err && err.code) || null };
+    }
 }
 
 module.exports = {
@@ -172,6 +252,7 @@ module.exports = {
     MAX_ERROR_CHARS,
     MAX_HISTORY_FILE_BYTES,
     SOURCELESS_ERROR_CODES,
+    UNREADABLE_SUFFIX,
     truncateText,
     copySteps,
     enrichHistoryRecord,
@@ -179,4 +260,6 @@ module.exports = {
     capHistory,
     loadHistoryFile,
     saveHistoryFile,
+    writeHistoryFileAtomically,
+    setAsideHistoryFile,
 };

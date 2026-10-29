@@ -22,6 +22,7 @@ const {
     capHistory,
     loadHistoryFile,
     saveHistoryFile,
+    setAsideHistoryFile,
 } = require('../utils/HistoryStore');
 
 const LOG_FILE = 'OperationManager';
@@ -297,6 +298,15 @@ class OperationManager extends EventEmitter {
      * Activa el historial persistente: lo carga de <LOG_PATH>/historial-ejecuciones.json
      * (ruta fija en código), poda a 7 días y tope de 2,000. Idempotente; nunca lanza.
      * Lo llama el arranque del servicio (25-06); el módulo nunca lee disco al cargarse.
+     *
+     * Lo que no se pudo leer nunca se pisa (25-14, WR-02). Si el archivo está dañado
+     * (motivo=ilegible), pasa de 32 MiB (demasiado-grande) o dio un error de E/S al
+     * leerlo (error-de-lectura, con su code), se aparta a <archivo>.ilegible —una sola
+     * copia; la siguiente la reemplaza— y el historial empieza vacío en un archivo nuevo.
+     * Si tampoco se puede apartar, _historyFile queda en null: el historial vive solo en
+     * memoria y el archivo no se toca hasta el siguiente arranque. En los dos casos sale
+     * una sola línea warn [HISTORY] load-failed con el motivo, el code y el destino
+     * (apartado=<ruta> o solo-memoria). El catch externo también deja solo memoria.
      */
     initHistory() {
         try {
@@ -323,10 +333,22 @@ class OperationManager extends EventEmitter {
             } else if (loaded.status === 'missing') {
                 this._log('info', `[HISTORY] load path=${this._historyFile} sin archivo previo; historial vacío`);
             } else {
-                const motivo = loaded.status === 'too-large' ? 'demasiado-grande' : 'ilegible';
-                this._log('warn', `[HISTORY] load-failed path=${this._historyFile} motivo=${motivo}; historial vacío`);
+                let motivo = 'ilegible';
+                if (loaded.status === 'too-large') motivo = 'demasiado-grande';
+                else if (loaded.status === 'io-error') motivo = 'error-de-lectura';
+                const ruta = this._historyFile;
+                const code = loaded.code || '-';
+                const apartado = setAsideHistoryFile(ruta);
+                if (apartado.moved) {
+                    this._log('warn', `[HISTORY] load-failed path=${ruta} motivo=${motivo} code=${code} apartado=${apartado.target}; historial vacío`);
+                } else {
+                    // Solo memoria: nunca se escribe encima de lo que no se leyó.
+                    this._historyFile = null;
+                    this._log('warn', `[HISTORY] load-failed path=${ruta} motivo=${motivo} code=${code} solo-memoria code-apartar=${apartado.code || '-'}; el archivo no se toca; historial vacío`);
+                }
             }
         } catch (err) {
+            this._historyFile = null;
             this._log('warn', `[HISTORY] load-failed err=${err && err.message}; historial solo en memoria`);
         }
     }
