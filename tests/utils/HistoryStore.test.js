@@ -39,6 +39,8 @@ const {
     capHistory,
     loadHistoryFile,
     saveHistoryFile,
+    setAsideHistoryFile,
+    UNREADABLE_SUFFIX,
 } = require('../../src/utils/HistoryStore');
 const { RETENTION_MS, MAX_HISTORY_RECORDS, historyToCsv } = require('../../src/utils/HistoryQuery');
 const { TENANTS: FIXTURE_TENANTS, AHORA_FIJO } = require('../helpers/historial-fixture');
@@ -316,11 +318,13 @@ describe('HistoryStore - archivo', () => {
         expect(readSpy).not.toHaveBeenCalled();
     });
 
-    test('S-09f: un statSync que lanza deja unreadable, sin lanzar', () => {
+    test('S-09f: un statSync que lanza deja io-error con su código, sin lanzar', () => {
         saveHistoryFile(rutaArchivo(), []);
-        jest.spyOn(fs, 'statSync').mockImplementation(() => { throw new Error('EACCES'); });
+        jest.spyOn(fs, 'statSync').mockImplementation(() => {
+            throw Object.assign(new Error('EACCES: permission denied, stat'), { code: 'EACCES' });
+        });
         expect(() => loadHistoryFile(rutaArchivo(), Date.now())).not.toThrow();
-        expect(loadHistoryFile(rutaArchivo(), Date.now()).status).toBe('unreadable');
+        expect(loadHistoryFile(rutaArchivo(), Date.now())).toEqual({ status: 'io-error', code: 'EACCES', records: [], dropped: 0 });
     });
 
     test('S-10: loadHistoryFile poda lo de más de 7 días e informa dropped', () => {
@@ -351,5 +355,116 @@ describe('HistoryStore - archivo', () => {
         expect(Number.isNaN(Date.parse(contenido.savedAt))).toBe(false);
         expect(contenido.records).toEqual(recs);
         expect(fs.existsSync(rutaArchivo() + '.tmp')).toBe(false);
+    });
+
+    // WR-02 (25-14): la lectura separa E/S de contenido, el escritor hace fsync y
+    // lo que no se pudo leer se aparta a una sola copia .ilegible.
+    test('S-14: un readFileSync que lanza EBUSY deja io-error con su código; un texto que no es JSON sigue unreadable sin code', () => {
+        const ruta = rutaArchivo();
+        saveHistoryFile(ruta, [registro()]);
+        const realRead = fs.readFileSync;
+        jest.spyOn(fs, 'readFileSync').mockImplementation((p, ...rest) => {
+            if (p === ruta) {
+                throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+            }
+            return realRead(p, ...rest);
+        });
+        expect(() => loadHistoryFile(ruta, Date.now())).not.toThrow();
+        expect(loadHistoryFile(ruta, Date.now())).toEqual({ status: 'io-error', code: 'EBUSY', records: [], dropped: 0 });
+
+        jest.restoreAllMocks();
+        fs.writeFileSync(ruta, 'esto no es json {', 'utf8');
+        const contenido = loadHistoryFile(ruta, Date.now());
+        expect(contenido).toEqual({ status: 'unreadable', records: [], dropped: 0 });
+        expect(contenido).not.toHaveProperty('code');
+    });
+
+    test('S-15: saveHistoryFile hace fsync del temporal y lo cierra antes del rename', () => {
+        const ruta = rutaArchivo();
+        const tmp = ruta + '.tmp';
+        const openSpy = jest.spyOn(fs, 'openSync');
+        const fsyncSpy = jest.spyOn(fs, 'fsyncSync');
+        const closeSpy = jest.spyOn(fs, 'closeSync');
+        const renameSpy = jest.spyOn(fs, 'renameSync');
+        const recs = [registro()];
+        saveHistoryFile(ruta, recs);
+
+        const apertura = openSpy.mock.calls.findIndex(([p]) => p === tmp);
+        expect(apertura).toBeGreaterThanOrEqual(0);
+        const fd = openSpy.mock.results[apertura].value;
+        expect(typeof fd).toBe('number');
+        expect(fsyncSpy).toHaveBeenCalledTimes(1);
+        expect(fsyncSpy).toHaveBeenCalledWith(fd);
+        const cierre = closeSpy.mock.calls.findIndex(([d]) => d === fd);
+        expect(cierre).toBeGreaterThanOrEqual(0);
+        const renombre = renameSpy.mock.calls.findIndex(([de, a]) => de === tmp && a === ruta);
+        expect(renombre).toBeGreaterThanOrEqual(0);
+        const ordenRename = renameSpy.mock.invocationCallOrder[renombre];
+        expect(fsyncSpy.mock.invocationCallOrder[0]).toBeLessThan(ordenRename);
+        expect(closeSpy.mock.invocationCallOrder[cierre]).toBeLessThan(ordenRename);
+
+        const contenido = JSON.parse(fs.readFileSync(ruta, 'utf8'));
+        expect(Object.keys(contenido).sort()).toEqual(['records', 'savedAt', 'version']);
+        expect(contenido.version).toBe(1);
+        expect(Number.isNaN(Date.parse(contenido.savedAt))).toBe(false);
+        expect(contenido.records).toEqual(recs);
+        expect(fs.existsSync(tmp)).toBe(false);
+    });
+
+    test('S-16: un fsync que falla deja propagar el error, cierra el descriptor y no toca el archivo previo', () => {
+        const ruta = rutaArchivo();
+        saveHistoryFile(ruta, [registro({ operationId: 'previo' })]);
+        const antes = fs.readFileSync(ruta);
+        const openSpy = jest.spyOn(fs, 'openSync');
+        const closeSpy = jest.spyOn(fs, 'closeSync');
+        const renameSpy = jest.spyOn(fs, 'renameSync');
+        jest.spyOn(fs, 'fsyncSync').mockImplementation(() => {
+            throw Object.assign(new Error('EIO: i/o error, fsync'), { code: 'EIO' });
+        });
+
+        expect(() => saveHistoryFile(ruta, [registro({ operationId: 'nuevo' })])).toThrow('EIO');
+
+        const apertura = openSpy.mock.calls.findIndex(([p]) => p === ruta + '.tmp');
+        expect(apertura).toBeGreaterThanOrEqual(0);
+        const fd = openSpy.mock.results[apertura].value;
+        expect(closeSpy).toHaveBeenCalledWith(fd);
+        expect(renameSpy).not.toHaveBeenCalled();
+        expect(Buffer.compare(fs.readFileSync(ruta), antes)).toBe(0);
+    });
+
+    test('S-17: setAsideHistoryFile aparta a una sola copia .ilegible, nunca lanza y devuelve el código si no puede', () => {
+        expect(UNREADABLE_SUFFIX).toBe('.ilegible');
+        const ruta = rutaArchivo();
+        const destino = ruta + '.ilegible';
+
+        // (a) con archivo: queda apartado con los mismos bytes.
+        fs.writeFileSync(ruta, 'contenido-1', 'utf8');
+        const bytes1 = fs.readFileSync(ruta);
+        expect(setAsideHistoryFile(ruta)).toEqual({ moved: true, target: destino, code: null });
+        expect(fs.existsSync(ruta)).toBe(false);
+        expect(Buffer.compare(fs.readFileSync(destino), bytes1)).toBe(0);
+
+        // (b) con una copia previa: la reemplaza; nunca hay dos.
+        fs.writeFileSync(ruta, 'contenido-2', 'utf8');
+        expect(setAsideHistoryFile(ruta)).toEqual({ moved: true, target: destino, code: null });
+        expect(fs.readdirSync(TMP_DIR).filter((n) => n.endsWith('.ilegible'))).toEqual([path.basename(destino)]);
+        expect(fs.readFileSync(destino, 'utf8')).toBe('contenido-2');
+
+        // (c) rename que falla: no lanza, devuelve el código y el original sigue igual.
+        fs.writeFileSync(ruta, 'contenido-3', 'utf8');
+        const bytes3 = fs.readFileSync(ruta);
+        jest.spyOn(fs, 'renameSync').mockImplementation(() => {
+            throw Object.assign(new Error('EBUSY: resource busy or locked, rename'), { code: 'EBUSY' });
+        });
+        let resultado;
+        expect(() => { resultado = setAsideHistoryFile(ruta); }).not.toThrow();
+        expect(resultado).toEqual({ moved: false, target: null, code: 'EBUSY' });
+        jest.restoreAllMocks();
+        expect(Buffer.compare(fs.readFileSync(ruta), bytes3)).toBe(0);
+        expect(fs.readFileSync(destino, 'utf8')).toBe('contenido-2');
+
+        // (d) ruta que no es cadena.
+        expect(setAsideHistoryFile(undefined)).toEqual({ moved: false, target: null, code: null });
+        expect(setAsideHistoryFile(42)).toEqual({ moved: false, target: null, code: null });
     });
 });

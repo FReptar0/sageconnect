@@ -32,7 +32,7 @@ jest.mock('../../src/utils/LogGenerator', () => ({
 const config = require('../../src/config');
 const { logGenerator } = require('../../src/utils/LogGenerator');
 const operationManager = require('../../src/services/OperationManager');
-const { saveHistoryFile, HISTORY_FILE_NAME } = require('../../src/utils/HistoryStore');
+const { saveHistoryFile, HISTORY_FILE_NAME, MAX_HISTORY_FILE_BYTES } = require('../../src/utils/HistoryStore');
 const { CYCLE_STEPS, IMPORTER_STEP } = require('../../src/utils/HistoryQuery');
 
 const TMP_DIR = config.paths.logs;
@@ -75,6 +75,7 @@ beforeEach(() => {
     operationManager._reset();
     fs.rmSync(HISTORY_PATH, { force: true });
     fs.rmSync(HISTORY_PATH + '.tmp', { force: true });
+    fs.rmSync(HISTORY_PATH + '.ilegible', { force: true });
 });
 
 afterEach(() => {
@@ -392,5 +393,113 @@ describe('Historial - addHistory nunca lanza y la foto del tiempo agotado no cam
         expect(Object.keys(recibido[0]).sort()).toEqual(
             ['durationMs', 'operationId', 'operationType', 'startedAt', 'stepProgress']
         );
+    });
+});
+
+describe('Historial - archivo que no se pudo leer (WR-02)', () => {
+    const APARTADO = HISTORY_PATH + '.ilegible';
+
+    function ebusy(syscall) {
+        return Object.assign(new Error(`EBUSY: resource busy or locked, ${syscall}`), { code: 'EBUSY' });
+    }
+
+    test('H-21 (ilegible): el archivo dañado se aparta a .ilegible y el primer ciclo no lo pisa', () => {
+        fs.writeFileSync(HISTORY_PATH, 'esto no es json', 'utf8');
+        expect(() => operationManager.initHistory()).not.toThrow();
+        expect(operationManager.getHistory()).toEqual([]);
+        expect(fs.existsSync(HISTORY_PATH)).toBe(false);
+        expect(fs.readFileSync(APARTADO, 'utf8')).toBe('esto no es json');
+        const warn = lineas('warn', '[HISTORY] load-failed');
+        expect(warn).toHaveLength(1);
+        expect(warn[0][2]).toContain('motivo=ilegible');
+        expect(warn[0][2]).toContain(`apartado=${APARTADO}`);
+
+        operationManager.acquireLock('background-cycle', 'op-n', { source: 'cron' });
+        corrida('op-n', [['buildProviders', 'T1']]);
+        operationManager.releaseLock('background-cycle');
+        operationManager.addHistory(registro('op-n'));
+
+        expect(leerArchivo().records.map((r) => r.operationId)).toEqual(['op-n']);
+        expect(fs.readFileSync(APARTADO, 'utf8')).toBe('esto no es json');
+    });
+
+    test('H-22 (E/S, no se puede apartar): historial solo en memoria y el archivo queda intacto', () => {
+        saveHistoryFile(HISTORY_PATH, [registro('op-viejo')]);
+        const antes = fs.readFileSync(HISTORY_PATH);
+        const realRead = fs.readFileSync;
+        const realRename = fs.renameSync;
+        jest.spyOn(fs, 'readFileSync').mockImplementation((p, ...rest) => {
+            if (p === HISTORY_PATH) throw ebusy('open');
+            return realRead(p, ...rest);
+        });
+        jest.spyOn(fs, 'renameSync').mockImplementation((de, a, ...rest) => {
+            if (String(a).endsWith('.ilegible')) throw ebusy('rename');
+            return realRename(de, a, ...rest);
+        });
+
+        expect(() => operationManager.initHistory()).not.toThrow();
+        expect(operationManager.getHistory()).toEqual([]);
+        const warn = lineas('warn', '[HISTORY] load-failed');
+        expect(warn).toHaveLength(1);
+        expect(warn[0][2]).toContain('motivo=error-de-lectura');
+        expect(warn[0][2]).toContain('code=EBUSY');
+        expect(warn[0][2]).toContain('solo-memoria');
+
+        operationManager.addHistory(registro('op-n'));
+        expect(operationManager.getHistory().map((r) => r.operationId)).toEqual(['op-n']);
+        expect(fs.existsSync(HISTORY_PATH + '.tmp')).toBe(false);
+        jest.restoreAllMocks();
+        expect(Buffer.compare(fs.readFileSync(HISTORY_PATH), antes)).toBe(0);
+    });
+
+    test('H-22b (E/S, apartado): el archivo que no se pudo leer queda en .ilegible con sus mismos bytes', () => {
+        saveHistoryFile(HISTORY_PATH, [registro('op-viejo')]);
+        const antes = fs.readFileSync(HISTORY_PATH);
+        const realRead = fs.readFileSync;
+        jest.spyOn(fs, 'readFileSync').mockImplementation((p, ...rest) => {
+            if (p === HISTORY_PATH) throw ebusy('open');
+            return realRead(p, ...rest);
+        });
+
+        expect(() => operationManager.initHistory()).not.toThrow();
+        expect(operationManager.getHistory()).toEqual([]);
+        const warn = lineas('warn', '[HISTORY] load-failed');
+        expect(warn).toHaveLength(1);
+        expect(warn[0][2]).toContain('motivo=error-de-lectura');
+        expect(warn[0][2]).toContain('code=EBUSY');
+        expect(warn[0][2]).toContain(`apartado=${APARTADO}`);
+        jest.restoreAllMocks();
+        expect(fs.existsSync(HISTORY_PATH)).toBe(false);
+        expect(Buffer.compare(fs.readFileSync(APARTADO), antes)).toBe(0);
+    });
+
+    test('H-23 (demasiado grande): se aparta a .ilegible y la bitácora dice el motivo', () => {
+        saveHistoryFile(HISTORY_PATH, [registro('op-viejo')]);
+        const realStat = fs.statSync;
+        jest.spyOn(fs, 'statSync').mockImplementation((p, ...rest) => {
+            const st = realStat(p, ...rest);
+            return p === HISTORY_PATH ? { ...st, size: MAX_HISTORY_FILE_BYTES + 1 } : st;
+        });
+
+        expect(() => operationManager.initHistory()).not.toThrow();
+        expect(operationManager.getHistory()).toEqual([]);
+        expect(fs.existsSync(APARTADO)).toBe(true);
+        const warn = lineas('warn', '[HISTORY] load-failed');
+        expect(warn).toHaveLength(1);
+        expect(warn[0][2]).toContain('motivo=demasiado-grande');
+        expect(warn[0][2]).toContain(`apartado=${APARTADO}`);
+    });
+
+    test('H-24 (una sola copia): un segundo arranque con archivo ilegible reemplaza la copia anterior', () => {
+        fs.writeFileSync(HISTORY_PATH, 'malo-1', 'utf8');
+        operationManager.initHistory();
+        operationManager._reset();
+        jest.clearAllMocks();
+        fs.writeFileSync(HISTORY_PATH, 'malo-2', 'utf8');
+        operationManager.initHistory();
+
+        const copias = fs.readdirSync(TMP_DIR).filter((n) => n.endsWith('.ilegible'));
+        expect(copias).toEqual([path.basename(APARTADO)]);
+        expect(fs.readFileSync(APARTADO, 'utf8')).toBe('malo-2');
     });
 });
