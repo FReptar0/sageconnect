@@ -334,7 +334,7 @@ Plans:
 | 22. Botones ejecucion x tarea | v2.4      | 0/4            | Planned  | —          |
 | 23. Boton invoca importador   | v2.4      | 4/4            | Complete | 2026-09-07 |
 | 24. Paginar descarga CFDIs    | v2.4      | 4/4            | Complete | 2026-10-16 |
-| 25. Panel de ejecucion       | v2.4      | 12/19 | In Progress|  |
+| 25. Panel de ejecucion       | v2.4      | 13/19 | In Progress|  |
 
 ### Phase 25: Panel de ejecucion con historial real de corridas
 
@@ -342,7 +342,7 @@ Plans:
 **Goal:** La página del botón (`/ejecucion.html`) pasa a ser un panel que muestra el estado real de cada ejecución —pasos en vivo, resultado correcto o con error según sus pasos, origen botón o automática— con un historial de 7 días que sobrevive a los reinicios del servicio, sin tocar la base de datos.
 **Requirements:** [REQ-25-01, REQ-25-02, REQ-25-03, REQ-25-04, REQ-25-05, REQ-25-06, REQ-25-07, REQ-25-08, REQ-25-09, REQ-25-10, REQ-25-11, REQ-25-12] (detalle en `25-SPEC.md`)
 **Depends on:** Phase 24
-**Plans:** 12/19 plans executed
+**Plans:** 13/19 plans executed
 
 Plans:
 **Wave 1**
@@ -370,7 +370,7 @@ Plans:
 - [x] 25-12-PLAN.md — Guía de operación, compuerta final local y revisión visual con Yahir (punto de control) [wave 6]
 
 **Wave 7** *(blocked on Wave 6 completion; cierre de huecos de 25-REVIEW.md)*
-- [ ] 25-14-PLAN.md — WR-02: el historial que no se pudo leer se aparta (.ilegible) o queda solo en memoria; lectura que separa E/S de contenido y escritor con fsync [wave 7]
+- [x] 25-14-PLAN.md — WR-02: el historial que no se pudo leer se aparta (.ilegible) o queda solo en memoria; lectura que separa E/S de contenido y escritor con fsync [wave 7]
 - [ ] 25-17-PLAN.md — WR-54, WR-55, WR-56 y WR-58: consulta con tope y sin encimarse, pestaña oculta, sin beforeunload y servicio «Sin respuesta» en S5; módulo puro ciclo.js y arnés de humo [wave 7]
 
 **Wave 8** *(blocked on Wave 7 completion)*
