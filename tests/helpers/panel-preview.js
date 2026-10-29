@@ -1,5 +1,5 @@
 /**
- * Vista previa local del panel de ejecución (fase 25, planes 25-10 y 25-11).
+ * Vista previa local del panel de ejecución (fase 25, planes 25-10, 25-11 y 25-17).
  *
  * Servidor de pruebas con datos inventados: sirve public/ejecucion.html con una
  * llave de prueba inyectada, los módulos de /js con su MIME por extensión (como
@@ -13,7 +13,13 @@
  * - Sin temporizadores en el servidor: todo el estado sale de Date.now() o de
  *   contadores de peticiones. Los únicos están dentro de los scripts que se
  *   inyectan en la página (una sola línea cada uno, que empieza con <script>);
- *   usan click(), value y dispatchEvent, nunca HTML crudo.
+ *   usan click(), value, textContent y dispatchEvent, nunca HTML crudo.
+ * - 25-17: colgado, oculta, antes-de-salir y disparo-colgado usan los datos de
+ *   listo más su propio script (SCRIPTS_ESCENARIO): cuelgan en la página la
+ *   consulta de estado o el disparo hasta que se cancele su señal, cargan la
+ *   pestaña oculta o despachan un beforeunload sin descarga, y dejan su medición
+ *   en <pre id="__sonda">. Las marcas se arman concatenando, así que el texto
+ *   que espera la prueba de humo nunca está literal en un script.
  * - Reloj propio anclado en AHORA_FIJO del conjunto fijo (27/10/2026 12:00 de
  *   México): lo usan meta.timestamp, health, nextRun, las operaciones simuladas
  *   y las consultas, así que la página vive siempre en ese día.
@@ -57,6 +63,7 @@ const ESCENARIOS = Object.freeze([
     'listo', 'error', 'curso', 'importando', 'vacio',
     'no-disponible', 'sin-conexion', 'clic', 'termina-ok', 'termina-error',
     'historial-abierto', 'historial-semana', 'historial-falla', 'sin-info',
+    'colgado', 'oculta', 'antes-de-salir', 'disparo-colgado',
 ]);
 
 const SCRIPT_RECURSOS = "<script>setTimeout(function () { var p = document.createElement('pre'); p.id = '__recursos'; p.textContent = JSON.stringify(performance.getEntriesByType('resource').map(function (e) { return e.name; })); document.body.appendChild(p); }, 8000);</script>";
@@ -65,6 +72,22 @@ const SCRIPT_CLIC = "<script>setTimeout(function () { var b = document.querySele
 const SCRIPT_ABRIR = "<script>setTimeout(function () { var b = document.querySelector('.sc-despliegue'); if (b) b.click(); }, 1000);</script>";
 // 25-11: cambia el día del historial a «Últimos 7 días» como lo haría el usuario.
 const SCRIPT_SEMANA = "<script>setTimeout(function () { var s = document.querySelector('.sc-select'); if (s) { s.value = 'semana'; s.dispatchEvent(new Event('change', { bubbles: true })); } }, 1000);</script>";
+// 25-17 (WR-54): la primera consulta de estado pasa; las siguientes cuelgan hasta que se cancele su señal.
+// A los 8.5 s la sonda dice cuántas hubo en vuelo a la vez, como máximo.
+const SCRIPT_COLGADO = "<script>(function () { var real = window.fetch.bind(window), primera = true, vuelo = 0, maximo = 0; window.fetch = function (u, o) { if (String(u).indexOf('/api/operations/status') < 0) return real(u, o); vuelo++; maximo = Math.max(maximo, vuelo); if (primera) { primera = false; return real(u, o).then(function (r) { vuelo--; return r; }, function (e) { vuelo--; throw e; }); } return new Promise(function (_, rechazar) { var s = o && o.signal; if (s) s.addEventListener('abort', function () { vuelo--; var e = new Error('cancelada'); e.name = 'AbortError'; rechazar(e); }, { once: true }); }); }; setTimeout(function () { var p = document.createElement('pre'); p.id = '__sonda'; p.textContent = 'vuelo-maximo-' + maximo; document.body.appendChild(p); }, 8500); })();</script>";
+// 25-17 (WR-56): la pestaña carga oculta; a los 4 s la sonda cuenta las consultas de estado y la pestaña se muestra.
+const SCRIPT_OCULTA = "<script>(function () { var visible = false; Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return !visible; } }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return visible ? 'visible' : 'hidden'; } }); setTimeout(function () { var k = performance.getEntriesByType('resource').filter(function (e) { return e.name.indexOf('/api/operations/status') > -1; }).length; var p = document.createElement('pre'); p.id = '__sonda'; p.textContent = 'oculta-consultas-' + k; document.body.appendChild(p); visible = true; document.dispatchEvent(new Event('visibilitychange')); }, 4000); })();</script>";
+// 25-17 (WR-55): un beforeunload sin descarga a 1 s; a los 8.5 s la sonda dice si siguió consultando.
+const SCRIPT_ANTES_DE_SALIR = "<script>setTimeout(function () { window.dispatchEvent(new Event('beforeunload')); }, 1000); setTimeout(function () { var k = performance.getEntriesByType('resource').filter(function (e) { return e.name.indexOf('/api/operations/status') > -1; }).length; var p = document.createElement('pre'); p.id = '__sonda'; p.textContent = 'consultas-despues-' + (k > 1 ? 'si' : 'no'); document.body.appendChild(p); }, 8500);</script>";
+// 25-17 (WR-54): el POST del botón cuelga hasta que se cancele su señal; clic a 1 s y sonda del botón a 5 s.
+const SCRIPT_DISPARO_COLGADO = "<script>(function () { var real = window.fetch.bind(window); window.fetch = function (u, o) { if (String(u).indexOf('/trigger') < 0) return real(u, o); return new Promise(function (_, rechazar) { var s = o && o.signal; if (s) s.addEventListener('abort', function () { var e = new Error('cancelada'); e.name = 'AbortError'; rechazar(e); }, { once: true }); }); }; setTimeout(function () { var b = document.querySelector('.sc-boton'); if (b) b.click(); }, 1000); setTimeout(function () { var b = document.querySelector('.sc-boton'), p = document.createElement('pre'); p.id = '__sonda'; p.textContent = 'iniciando-' + (b && b.textContent.indexOf('Iniciando') > -1 ? 'si' : 'no'); document.body.appendChild(p); }, 5000); })();</script>";
+// Script propio de cada escenario del ciclo de consulta (se inyecta junto a los demás).
+const SCRIPTS_ESCENARIO = {
+    colgado: SCRIPT_COLGADO,
+    oculta: SCRIPT_OCULTA,
+    'antes-de-salir': SCRIPT_ANTES_DE_SALIR,
+    'disparo-colgado': SCRIPT_DISPARO_COLGADO,
+};
 
 const iso = (ms) => new Date(ms).toISOString();
 
@@ -170,7 +193,7 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
     app.get('/ejecucion.html', (_req, res) => {
         let pagina = fs.readFileSync(path.join(RAIZ, 'public', 'ejecucion.html'), 'utf8');
         pagina = pagina.replace('</head>', '    <meta name="x-app-key" content="' + LLAVE + '">\n</head>');
-        const extra = [conRecursos && SCRIPT_RECURSOS, conClic && SCRIPT_CLIC, conAbrir && SCRIPT_ABRIR, conSemana && SCRIPT_SEMANA].filter(Boolean);
+        const extra = [SCRIPTS_ESCENARIO[escenario], conRecursos && SCRIPT_RECURSOS, conClic && SCRIPT_CLIC, conAbrir && SCRIPT_ABRIR, conSemana && SCRIPT_SEMANA].filter(Boolean);
         if (extra.length) pagina = pagina.replace('</body>', extra.join('\n') + '\n</body>');
         res.type('html').send(pagina);
     });

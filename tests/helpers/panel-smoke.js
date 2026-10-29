@@ -1,5 +1,5 @@
 /**
- * Prueba de humo del panel de ejecución (fase 25, planes 25-10 y 25-11).
+ * Prueba de humo del panel de ejecución (fase 25, planes 25-10, 25-11 y 25-17).
  *
  * Por cada escenario levanta la vista previa (tests/helpers/panel-preview.js) en
  * 127.0.0.1 con un puerto libre, abre la página con Chrome sin ventana
@@ -16,6 +16,16 @@
  * Con --virtual-time-budget las animaciones CSS no avanzan: los avisos que se
  * cierran solos siguen en el DOM al final, y ningún texto esperado depende de
  * ese cierre (se revisa a mano en 25-12 y en zcl-rds-test en 25-13).
+ *
+ * 25-17: colgado, oculta, antes-de-salir y disparo-colgado revisan el ciclo de
+ * la consulta de estado (WR-54, WR-55, WR-56) con la sonda que escribe su
+ * script, y sin-conexion, el mosaico del servicio en S5 (WR-58).
+ * - Los textos se revisan sin los <script> del DOM: su texto no lo ve el
+ *   operador, y el de disparo-colgado nombra el texto del botón que se pide
+ *   ausente al final.
+ * - Tiempo virtual propio (PRESUPUESTO): 9 s por escenario, salvo
+ *   disparo-colgado, que necesita 16 s para que venza el tope de 10 s del
+ *   disparo y lo cancele el tick siguiente.
  *
  * Salida: 0 si todos pasan, 1 si alguno falla, 3 si no encuentra Chrome.
  * Uso: node tests/helpers/panel-smoke.js [--escenario nombre] [--recursos] [--guardar-dom carpeta]
@@ -75,6 +85,19 @@ ESPERADOS.vacio.push(
 );
 // W-03: la columna Detalle (con su title) de la fila con error.
 ESPERADOS.error.push('Facturas: el portal no respondió en 30 s', 'title="Facturas: el portal no respondió en 30 s"');
+// 25-17 (WR-54, WR-55, WR-56): ciclo de la consulta de estado, con los datos de listo. Las marcas
+// vuelo-maximo-, oculta-consultas-, consultas-despues- e iniciando- las escribe la sonda de cada script.
+Object.assign(ESPERADOS, {
+    colgado: ['No hay conexión con el servicio', 'Sin conexión', 'Sin respuesta', 'vuelo-maximo-1'],
+    oculta: ['oculta-consultas-0', 'Listo para ejecutar', 'En línea'],
+    'antes-de-salir': ['consultas-despues-si', 'Listo para ejecutar'],
+    'disparo-colgado': [
+        'iniciando-si', 'No se pudo iniciar la ejecución', 'No hubo respuesta del servidor. Revisa la conexión e inténtalo de nuevo.',
+        'Ejecutar proceso ahora',
+    ],
+});
+// 25-17 (WR-58): en S5 el mosaico «Servicio de Windows» dice «Sin respuesta».
+ESPERADOS['sin-conexion'].push('Sin respuesta');
 
 /** Textos que deben aparecer al menos n veces. */
 const MINIMOS = { error: [['No corrió', 5]], listo: [['class="sc-despliegue"', 10]] };
@@ -85,6 +108,9 @@ const AUSENTES = {
     'historial-abierto': ['Cargando pasos…'],
     'historial-falla': ['Cargando historial…'],
     'sin-info': ['SageConnect 3.0.0', 'Servidor ZCL-RDS-TEST', 'Portal: pruebas'],
+    colgado: ['En línea', 'En ejecución · desde'],
+    'disparo-colgado': ['Iniciando…'],
+    'sin-conexion': ['En ejecución · desde'],
 };
 
 /** W-04: textos dentro de la fila desplegada (la primera terminada del escenario de error). */
@@ -103,8 +129,12 @@ const PROHIBIDOS = ['Cargando el panel…', 'undefined', 'NaN', '[object Object]
 
 const CHROME_ARGS = [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    '--disable-background-networking', '--virtual-time-budget=9000',
+    '--disable-background-networking',
 ];
+
+// 25-17: tiempo virtual por escenario (9 s los demás). disparo-colgado necesita el clic de 1 s, el tope
+// de 10 s del disparo, una cadencia de 3.5 s y margen (medido: el botón se libera entre 13.0 y 14.6 s).
+const PRESUPUESTO = { 'disparo-colgado': 16000 };
 
 const arg = (nombre) => {
     const i = process.argv.indexOf('--' + nombre);
@@ -125,9 +155,9 @@ function buscarChrome() {
 const decodificar = (s) => s.replace(/&nbsp;/g, '\u00a0').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
-function chrome(binario, perfil, url) {
+function chrome(binario, perfil, url, presupuesto) {
     return new Promise((resolver) => {
-        execFile(binario, [...CHROME_ARGS, '--user-data-dir=' + perfil, '--dump-dom', url],
+        execFile(binario, [...CHROME_ARGS, '--virtual-time-budget=' + presupuesto, '--user-data-dir=' + perfil, '--dump-dom', url],
             { timeout: 60000, maxBuffer: 32 * 1024 * 1024 },
             (err, stdout) => resolver(err ? { error: 'Chrome no terminó bien: ' + String(err.message).split('\n')[0] } : { dom: stdout }));
     });
@@ -135,7 +165,8 @@ function chrome(binario, perfil, url) {
 
 function revisar(escenario, dom, origen) {
     const problemas = [];
-    const texto = decodificar(dom);
+    // 25-17: sin los <script> de la página; la lista de peticiones y la sonda son <pre> y se quedan.
+    const texto = decodificar(dom.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''));
     for (const t of ESPERADOS[escenario]) if (!texto.includes(t)) problemas.push('falta «' + t + '»');
     for (const [t, n] of MINIMOS[escenario] || []) {
         const k = texto.split(t).length - 1;
@@ -184,7 +215,7 @@ async function correr(binario, escenario, carpetaDom) {
     const origen = 'http://127.0.0.1:' + servidor.address().port;
     const perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'sageconnect-humo-'));
     try {
-        const r = await chrome(binario, perfil, origen + '/ejecucion.html');
+        const r = await chrome(binario, perfil, origen + '/ejecucion.html', PRESUPUESTO[escenario] || 9000);
         servidor.closeAllConnections();
         await new Promise((resolver) => servidor.close(() => resolver()));
         if (r.error) return { origen, problemas: [r.error], recursos: [] };

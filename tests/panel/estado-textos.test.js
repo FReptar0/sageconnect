@@ -331,3 +331,13 @@ describe('E-12 (H-7): ningún texto lleva el id de empresa del portal', () => {
         expect(JSON.stringify(textos)).not.toContain(TEN);
     });
 });
+
+// 25-17 (WR-58): va después de E-12 y sin guarda(), para no cambiar la lista que E-12 revisa.
+describe('textos.js — servicio sin respuesta en S5 (E-13, WR-58)', () => {
+    test('con la consulta de estado fallando, el mosaico dice «Sin respuesta» aunque la última salud haya sido buena', () => {
+        const salud = { uptime: 3600, timestamp: '2026-10-27T18:00:00Z' };
+        expect(t.textoServicio(salud, true)).toBe('Sin respuesta');
+        expect(t.textoServicio(salud, false)).toBe('En ejecución · desde 27/10 11:00');
+        expect(t.textoServicio(salud)).toBe('En ejecución · desde 27/10 11:00');
+    });
+});
