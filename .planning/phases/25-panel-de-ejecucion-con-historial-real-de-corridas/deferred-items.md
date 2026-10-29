@@ -105,3 +105,55 @@ lo lea, o invitar a «arreglar» la lista para que coincida con él.
 la fuente de verdad del despliegue (HANDOFF §3a): un cambio ahí, aunque sea un comentario,
 va como tarea aparte. **Arreglo propuesto:** cambiar la línea 7 a «… public/ y la
 documentación se copian sin modificar; tests/ no se copia».
+
+---
+
+## D-25-03 — arreglo estructural de WR-01: pasos con dueño y guarda de dueño en el tick
+
+**Descubierto:** 2026-10-28, en la revisión de código de la fase (`25-REVIEW.md`, WR-01).
+
+**Decidido:** Yahir aprobó el 2026-10-28 el alcance del cierre de huecos (respuesta textual «Plan de
+huecos (Recomendado)»): dentro de la fase va solo la mitigación de WR-01 (plan 25-15: una foto de
+pasos con algún paso abierto ya no puede dar una ejecución «correcta»). El arreglo estructural queda
+aquí. Registrado al planear el cierre de huecos.
+
+**Qué queda abierto después de 25-15.**
+
+1. **Un clic durante la continuación fantasma.** Una ejecución A pasa los 14 min, el auto-release
+   suelta su candado y el operador inicia M con el botón (el panel lo deja: REQ-7). Los pasos que A
+   sigue corriendo se escriben en el slot de M, porque `startStep`/`endStep` escriben en el slot
+   vigente de `'background-cycle'` sin mirar el `operationId`, y el `finally` del tick de A suelta el
+   candado de M sin guarda de dueño (`src/services/CronScheduler.js:173`). Resultado que midió el
+   revisor con el `OperationManager` real: M queda con una falla que no tuvo y A con los pasos
+   congelados del minuto 14.
+2. **Auto-release entre dos pasos.** Si el corte cae en la espera entre dos pasos, la foto no tiene
+   pasos abiertos y la mitigación de 25-15 no lo detecta: el registro final de A puede seguir
+   diciendo correcta aunque un paso posterior falle.
+
+**Propuesta del revisor** (`25-REVIEW.md`, WR-01, «Arreglo sugerido», punto 1):
+
+- `startStep(operationType, step, tenant, { operationId } = {})` y
+  `endStep(operationType, step, tenant, { error, operationId } = {})`, con la opción aditiva
+  (CLAUDE.md §6): si el slot vigente no es de ese `operationId`, la escritura va a la foto de ese
+  `operationId` en `_releasedSteps` y no al slot ajeno.
+- `src/background.js` pasa `{ operationId }` en los 7 pasos.
+- El tick lleva la misma guarda de dueño de `src/routes/schedule-routes.js:283-286` en
+  `src/services/CronScheduler.js:173`.
+
+**Antecedente.** `.planning/phases/23-boton-invoca-importador/23-REVIEW.md`, CR-01, ya pedía aplicar
+esa guarda al cron («hay que aplicar la misma a `CronScheduler.js:164`», hoy línea 173), y sigue sin
+aplicarse.
+
+**Por qué no en la fase.** Cambia firmas de utilidades compartidas (`startStep`/`endStep`) y toca
+`src/background.js`, `src/services/CronScheduler.js` y los bloques del importador replicados en
+paridad (§S-6 en 2 de 3; `tests/integration/timeout-logging.test.js` y
+`tests/services/CronScheduler.timeout-listener.test.js` afirman sobre el fuente): necesita su propio
+plan, con auditoría de llamadores y de las pruebas de paridad.
+
+**Arreglo propuesto (decisión de Yahir).** Tarea o fase propia después de la fase 25.
+
+---
+
+## IN-04 e IN-51 a IN-55 — informativos de la revisión que quedan fuera de la fase
+
+No se arreglan en la fase; su detalle y su arreglo sugerido viven en `25-REVIEW.md`, y el SUMMARY del plan que los roza dice su estado (IN-04 en 25-15; IN-51 a IN-55 en 25-17; IN-53 e IN-54 en 25-18; IN-52 en 25-19). IN-56 queda cerrado en parte por el arnés de 25-17 a 25-19: la lógica, en módulos puros con Jest; el cableado, en la prueba de humo, que sigue fuera de `npm test`.
