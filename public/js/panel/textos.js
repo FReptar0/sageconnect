@@ -20,9 +20,10 @@ export function avisoClic(status, cuerpo) {
             : 'No hubo respuesta del servidor. Revisa la conexión' + DE_NUEVO + '.');
 }
 
-export function avisoFin({ registro: r, source, op8, derivado, varias } = {}) {
+export function avisoFin({ registro: r, source, op8, derivado, varias, sinRegistro } = {}) {
     const op = 'Operación ' + op8, manual = (r?.source || source) == 'manual';
-    if (!r) return manual ? aviso('info', 'La ejecución terminó', op + '. Revisa su resultado en el historial.') : null;
+    if (!r) return !manual ? null : sinRegistro ? aviso('error', 'La ejecución no terminó', op + '. Se interrumpió antes de terminar, por ejemplo por un reinicio del servicio, y no quedó en el historial.')
+        : aviso('info', 'La ejecución terminó', op + '. Revisa su resultado en el historial.');
     const d = derivado || deRegistro(r), s = primerError(d), k = masErrores(r, d);
     if (r.success !== false) return manual ? aviso('exito', 'Ejecución terminada sin errores', op + ' · ' + d.correctos + ' de ' + d.total + ' pasos en ' + duracion(duracionDe(r)) + '.') : null;
     return aviso('error', 'La ejecución terminó con error', op + ' · ' + (s ? nombreCon(s, varias ?? d.grupos.length > 1) + ': ' : NINGUNO)

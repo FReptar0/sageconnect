@@ -1,6 +1,6 @@
 import { html, render, useState, useEffect, useRef } from './vista.js';
 import { pedir, disparar, pedirCsv, descargar } from './api.js';
-import { crearVuelos, conTope, unaALaVez } from './ciclo.js';
+import { crearVuelos, conTope, unaALaVez, aceptaUltimo, lecturaDetalle, trasResumen } from './ciclo.js';
 import { horaMx, horaCortaMx, claveDiaMx, compensacionMx } from './formatos.js';
 import { rangoDia, etiquetasDia } from './rangos.js';
 import { paramsHistorial, paramsRango } from './historial.js';
@@ -27,8 +27,14 @@ export function App() {
         if (t) r.desfase = t - Date.now();
         return x;
     };
-    const regs = async id => datos(await pide('/api/schedule/history/' + encodeURIComponent(id)))?.executions;
-    const detalle = async id => (await regs(id))?.[0] || null;
+    const regs = async id => lecturaDetalle(await pide('/api/schedule/history/' + encodeURIComponent(id)));
+    // WR-51: único escritor de ultimo; solo la lectura más nueva lo escribe o marca la falla.
+    const leerUltimo = async id => {
+        const n = r.vu = ++r.q, x = await regs(id), v = x.registros[0];
+        x.vigente = n == r.vu;
+        if (x.vigente && v && aceptaUltimo(r.s.ultimo, v)) act({ ultimo: v, lecturaFallo: false, foto: null });
+        return x;
+    };
     const leer = async (k, url, f = d => act({ [k]: d })) => {
         const n = r.u[k] = ++r.q;
         r.t[k] = Date.now(); r.mal[k] = 1;
@@ -44,14 +50,10 @@ export function App() {
         resumen: () => {
             const g = rangoDia('hoy', ahora());
             return leer('resumen', '/api/schedule/history/summary?' + new URLSearchParams({ from: g.desde, to: g.hasta }), async d => {
-                const l = d?.latest, u = r.s.ultimo;
-                act({ resumen: d });
-                if (!d) return;
-                if (!l) return act({ ultimo: null, lecturaFallo: false });
-                if (u?.operationId == l.operationId && u.finishedAt == l.finishedAt) return;
-                const v = await detalle(l.operationId);
-                act(v ? { ultimo: v, lecturaFallo: false } : { lecturaFallo: true });
-                if (!v) throw 0;
+                const t = trasResumen(r.s.ultimo, d);
+                act({ resumen: d, ...t.parche });
+                const x = t.pedir && await leerUltimo(t.pedir);
+                if (x?.vigente && x.tipo != 'registro') { act({ lecturaFallo: true }); throw 0; }
             });
         }
     };
@@ -62,9 +64,10 @@ export function App() {
     };
     const cerrar = id => setS(x => ({ ...x, errores: x.errores.filter(a => a.id != id), avisos: x.avisos.filter(a => a.id != id) }));
     const terminar = async (id, source) => {
-        act({ leyendo: true, lecturaFallo: false });
-        const u = await detalle(id), a = avisoFin({ registro: u, source, op8: op8(id), derivado: u && deRegistro(u, r.s.empresas) });
-        act({ leyendo: false, ...(u ? { ultimo: u } : { lecturaFallo: true }) });
+        act({ leyendo: true, lecturaFallo: false, foto: r.s.operacion, fotoMs: r.s.ultimoDatoMs });
+        const x = await leerUltimo(id), u = x.registros[0];
+        const a = avisoFin({ registro: u, sinRegistro: x.tipo == 'sin-registro', source, op8: op8(id), derivado: u && deRegistro(u, r.s.empresas) });
+        act({ leyendo: false, ...(x.tipo == 'fallo' ? { lecturaFallo: true } : { foto: null }) });
         if (a) agregar(a);
         L.resumen(); L.programa(); L.datos();
     };
@@ -105,7 +108,7 @@ export function App() {
     const verPasos = async c => {
         act({ abierta: clave(r.c = c), detalle: { estado: 'cargando' } });
         const e = await regs(c.operationId);
-        if (r.c == c) act({ detalle: e?.length ? { estado: 'listo', registros: e } : { estado: 'fallo' } });
+        if (r.c == c) act({ detalle: e.tipo == 'registro' ? { estado: 'listo', registros: e.registros } : { estado: 'fallo' } });
     };
     const exportar = async () => {
         act({ exportando: 1 });
@@ -124,15 +127,17 @@ export function App() {
         return () => { parar(); r.v.cancelar(); oyentes.forEach(([o, t, f]) => o.removeEventListener(t, f)); };
     }, []);
 
-    const a = ahora(), o = s.operacion, u = s.ultimo, cong = s.fallo || s.es503, sinReg = s.resumen && !s.resumen.latest && !u;
-    const d = o ? derivarPasos({ steps: o.stepProgress, empresas: s.empresas, enCurso: true }) : deRegistro(u, s.empresas);
+    const a = ahora(), o = s.operacion, u = s.ultimo, sinReg = s.resumen && !s.resumen.latest && !u;
+    // S1a (WR-52): la barra es la última foto en vivo, congelada a su hora.
+    const f = !o && (s.leyendo || s.lecturaFallo) && s.foto, p = o || f, cong = s.fallo || s.es503 || !!f, ms = f ? s.fotoMs : s.ultimoDatoMs;
+    const d = p ? derivarPasos({ steps: p.stepProgress, empresas: s.empresas, enCurso: true }) : deRegistro(u, s.empresas);
     const e = derivarEstadoPagina({ ...s, leyendo: s.leyendo || !u && !sinReg, derivado: d, proxima: s.programa?.nextRun, ahoraMs: a });
     const hs = r.desfase != null && horaCortaMx(a), pr = s.programa, rs = s.resumen, v = s.empresas?.length > 1, sv = textoServicio(s.salud, s.fallo), hf = s.datos === !1 && !s.hc;
     return html`<${BarraSuperior} info=${s.info} conexion=${!s.respondio ? 'espera' : s.fallo ? 'mal' : 'ok'} horaServidor=${hs} />
 <main class="sc-main"><${EncabezadoPagina} subtitulo=${subtitulo(s.programa?.cronExpression)} empresa=${textoEmpresa(s.info)} />
 <${TarjetaEstado} estado=${e} metadatos=${e.metadatos} boton=${s.propio ? { etiqueta: 'Iniciando…', deshabilitado: true, icono: 'spinner' } : e.boton}
 onEjecutar=${ejecutar} franjaPartes=${e.franja} derivado=${d} resumenPasos=${textoResumenPasos({ derivado: d, enCurso: !!o, transcurridoMs: o && a - Date.parse(o.startedAt), duracionMs: u && duracionDe(u),
-    sinEjecuciones: !o && sinReg, cargando: !o && !u && !sinReg, congeladoMs: cong ? s.ultimoDatoMs : null })} enCurso=${!!o} ahoraMs=${cong ? s.ultimoDatoMs : a} congelado=${cong}
+    sinEjecuciones: !o && sinReg, cargando: !o && !u && !sinReg, congeladoMs: cong ? ms : null })} enCurso=${!!o} ahoraMs=${cong ? ms : a} congelado=${cong}
 mosaicos=${html`<${MosaicosClave} proxima=${pr ? textoProxima(pr.nextRun, a) : SD} ultimaCorrecta=${rs ? textoUltimaCorrecta(rs.lastOk, a) : SD}
     ultimoError=${rs ? textoUltimoError(rs.lastError, a, v) : SD} servicio=${sv} servicioOk=${sv != 'Sin respuesta'} />`} />
 <${ResumenHoy} resumen=${rs} /><${Historial} ...${s} etiquetas=${etiquetasDia(a)} cargando=${!s.datos && !hf} recargando=${s.datos && s.hc} fallo=${hf} derivadoEnCurso=${o && d} varias=${v}

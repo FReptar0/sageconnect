@@ -49,3 +49,21 @@ export function unaALaVez(f) {
         vuelo = 0;
     };
 }
+
+// 25-18 (WR-51): nunca se acepta un registro que empezó antes del que ya se muestra.
+export function aceptaUltimo(actual, nuevo) {
+    const t = Date.parse(nuevo?.startedAt);
+    return t >= 0 && !(Date.parse(actual?.startedAt) > t);
+}
+
+// WR-52: un 404 es «no existe» (no quedó en el historial); la red, un 5xx o una lista vacía, una falla.
+export function lecturaDetalle(x) {
+    const e = x?.ok && x.cuerpo?.data?.executions;
+    return Array.isArray(e) && e.length ? { tipo: 'registro', registros: e } : { tipo: x?.status == 404 ? 'sin-registro' : 'fallo', registros: [] };
+}
+
+export function trasResumen(ultimo, resumen) {
+    const l = resumen?.latest, p = (parche, pedir = null) => ({ parche, pedir });
+    return !resumen ? p(ultimo ? {} : { lecturaFallo: true }) : !l ? p({ ultimo: null, lecturaFallo: false })
+        : ultimo?.operationId == l.operationId && ultimo.finishedAt == l.finishedAt ? p({ lecturaFallo: false }) : p({}, l.operationId);
+}
