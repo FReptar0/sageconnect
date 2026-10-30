@@ -1,5 +1,5 @@
 /**
- * Prueba de humo del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17 y 25-18).
+ * Prueba de humo del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17, 25-18 y 25-19).
  *
  * Por cada escenario levanta la vista previa (tests/helpers/panel-preview.js) en
  * 127.0.0.1 con un puerto libre, abre la página con Chrome sin ventana
@@ -33,6 +33,12 @@
  * ejecución que no quedó en el historial, con su aviso; mientras no se lee el
  * resultado, la barra es la última foto en vivo, congelada; y un resumen que
  * falla no deja «Leyendo…» sin fin (WR-52).
+ *
+ * 25-19: medianoche y pagina-vacia revisan la página del historial que dejó de
+ * existir (WR-53): al cambiar el día se vuelve a la 1, y una página que llega
+ * vacía con total mayor que 0 pide la última que sí existe. foco-fila revisa que
+ * el botón de despliegue enfocado conserve su nodo y el foco al recargar con una
+ * ejecución nueva arriba (WR-57), con la marca foco-mismo- que escribe la sonda.
  *
  * Salida: 0 si todos pasan, 1 si alguno falla, 3 si no encuentra Chrome.
  * Uso: node tests/helpers/panel-smoke.js [--escenario nombre] [--recursos] [--guardar-dom carpeta]
@@ -112,6 +118,12 @@ Object.assign(ESPERADOS, {
     'detalle-falla': ['No se pudo leer el resultado de la última ejecución.', 'Datos de las', 'La ejecución terminó', 'Revisa su resultado en el historial.'],
     'resumen-falla': ['No se pudo leer el resultado de la última ejecución.'],
 });
+// 25-19 (WR-53, WR-57): página 1 al cambiar el día, última página válida y foco al recargar.
+Object.assign(ESPERADOS, {
+    medianoche: ['Hoy, 28/10', '1–1 de 1 · El historial guarda los últimos 7 días.'],
+    'pagina-vacia': ['11–12 de 12 · El historial guarda los últimos 7 días.'],
+    'foco-fila': ['foco-mismo-true'],
+});
 
 /** Textos que deben aparecer al menos n veces. */
 const MINIMOS = { error: [['No corrió', 5]], listo: [['class="sc-despliegue"', 10]] };
@@ -129,6 +141,8 @@ const AUSENTES = {
     reinicio: ['No se pudo leer el resultado de la última ejecución.', 'Revisa su resultado en el historial.'],
     'detalle-falla': ['8 de 8 correctos'],
     'resumen-falla': ['Leyendo el resultado de la última ejecución…'],
+    medianoche: ['21–1 de 1', 'No hay ejecuciones hoy'],
+    'pagina-vacia': ['21–12 de 12', 'No hay ejecuciones hoy'],
 };
 
 /** W-04: textos dentro de la fila desplegada (la primera terminada del escenario de error). */

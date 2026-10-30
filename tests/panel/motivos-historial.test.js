@@ -168,4 +168,15 @@ describe('historial.js', () => {
         expect(sem).toEqual({ encabezado: 'No hay ejecuciones en los últimos 7 días', cuerpo: otro });
         expect(sem.encabezado).not.toMatch(/ {2}/);
     });
+
+    test('H-07: página válida (entera, entre 1 y la última página del total)', () => {
+        expect(h.paginaValida(3, 1)).toBe(1);
+        expect(h.paginaValida(3, 12)).toBe(2);
+        expect(h.paginaValida(2, 25)).toBe(2);
+        expect(h.paginaValida(1, 0)).toBe(1);
+        expect(h.paginaValida(5, 0)).toBe(1);
+        expect(h.paginaValida(0, 30)).toBe(1);
+        expect(h.paginaValida(4, 30)).toBe(3);
+        expect(h.paginaValida(2.7, 25)).toBe(2);
+    });
 });

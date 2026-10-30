@@ -1,5 +1,5 @@
 /**
- * Vista previa local del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17 y 25-18).
+ * Vista previa local del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17, 25-18 y 25-19).
  *
  * Servidor de pruebas con datos inventados: sirve public/ejecucion.html con una
  * llave de prueba inyectada, los módulos de /js con su MIME por extensión (como
@@ -27,9 +27,18 @@
  *   botón que deja de verse sin quedar en el historial (su detalle da 404),
  *   el flujo de termina-ok con el detalle de su operación en 500 y el resumen
  *   de hoy en 500. Se mueven por el contador de consultas, sin temporizadores.
+ * - 25-19 (WR-53, WR-57): medianoche y pagina-vacia suman 13 automáticas de la
+ *   tarde de hoy (25 hoy, 3 páginas) y un script que a 1 s da clic en
+ *   «Página 3». En medianoche el reloj pasa del 27/10 a las 23:59:50 de México
+ *   al 28/10 a las 00:00:10 en la consulta de estado 3, cuando entra una
+ *   automática de las 00:00:01; en pagina-vacia la consulta 2 da 500 y desde la
+ *   3 el historial pierde esas 13 (un reinicio que lo dejó más corto).
+ *   foco-fila usa los datos y el flujo de termina-ok y un script que enfoca el
+ *   segundo botón de despliegue y deja en la sonda si el foco sigue en ese nodo.
  * - Reloj propio anclado en AHORA_FIJO del conjunto fijo (27/10/2026 12:00 de
  *   México): lo usan meta.timestamp, health, nextRun, las operaciones simuladas
- *   y las consultas, así que la página vive siempre en ese día.
+ *   y las consultas, así que la página vive siempre en ese día (salvo en
+ *   medianoche, que cruza al 28/10).
  *
  * Uso: node tests/helpers/panel-preview.js --puerto 4555 --escenario listo
  */
@@ -68,6 +77,10 @@ const CONSULTAS_EN_CURSO = 2;
 const OP_TERMINA_OK = '5e7a9c1b-3d5f-4a7c-9e1b-3d5f7a9c1b3d';
 // 25-18 (WR-52): la operación del botón de reinicio, que nunca entra al historial.
 const OP_REINICIO = '8c2d4e6f-1a3b-4c5d-9e7f-0a1b2c3d4e5f';
+// 25-19 (WR-53): la medianoche entre el 27 y el 28/10 en México (UTC-6) y la automática de las 00:00:01.
+const MEDIANOCHE = Date.parse('2026-10-28T06:00:00.000Z');
+const OP_MEDIANOCHE = '0c2e4a6b-8d1f-4a3c-9e5b-7d9f1b3c5e7a';
+const HORA = 60 * 60 * SEG;
 
 const ESCENARIOS = Object.freeze([
     'listo', 'error', 'curso', 'importando', 'vacio',
@@ -75,9 +88,10 @@ const ESCENARIOS = Object.freeze([
     'historial-abierto', 'historial-semana', 'historial-falla', 'sin-info',
     'colgado', 'oculta', 'antes-de-salir', 'disparo-colgado',
     'detalle-lento', 'reinicio', 'detalle-falla', 'resumen-falla',
+    'medianoche', 'pagina-vacia', 'foco-fila',
 ]);
-// 25-18: escenarios que usan los datos y el flujo de otro.
-const FLUJO = { 'detalle-lento': 'termina-error', 'detalle-falla': 'termina-ok' };
+// 25-18 y 25-19: escenarios que usan los datos y el flujo de otro.
+const FLUJO = { 'detalle-lento': 'termina-error', 'detalle-falla': 'termina-ok', 'foco-fila': 'termina-ok' };
 
 const SCRIPT_RECURSOS = "<script>setTimeout(function () { var p = document.createElement('pre'); p.id = '__recursos'; p.textContent = JSON.stringify(performance.getEntriesByType('resource').map(function (e) { return e.name; })); document.body.appendChild(p); }, 8000);</script>";
 const SCRIPT_CLIC = "<script>setTimeout(function () { var b = document.querySelector('.sc-boton'); if (b) b.click(); }, 1000);</script>";
@@ -97,6 +111,10 @@ const SCRIPT_DISPARO_COLGADO = "<script>(function () { var real = window.fetch.b
 // 25-18 (WR-51): la primera respuesta del detalle de una ejecución (sin summary, export ni consulta) llega a la
 // página 8 s después de que el servidor contesta; la petición no se demora y su cancelación no se escucha.
 const SCRIPT_DETALLE_LENTO = "<script>(function () { var real = window.fetch.bind(window), primera = true; window.fetch = function (u, o) { var s = String(u), detalle = s.indexOf('/api/schedule/history/') > -1 && s.indexOf('summary') < 0 && s.indexOf('export') < 0 && s.indexOf('?') < 0; if (!detalle || !primera) return real(u, o); primera = false; return real(u, o).then(function (r) { return new Promise(function (entregar) { setTimeout(function () { entregar(r); }, 8000); }); }); }; })();</script>";
+// 25-19 (WR-53): a 1 s da clic en «Página 3» del historial, como lo haría el usuario.
+const SCRIPT_PAGINA_3 = "<script>setTimeout(function () { var b = document.querySelector('.sc-pag[aria-label=\"Página 3\"]'); if (b) b.click(); }, 1000);</script>";
+// 25-19 (WR-57): a 1 s enfoca el segundo botón de despliegue y lo guarda; a los 8.5 s la sonda dice si el foco sigue en ese nodo.
+const SCRIPT_FOCO_FILA = "<script>(function () { var guardado = null; setTimeout(function () { guardado = document.querySelectorAll('.sc-despliegue')[1] || null; if (guardado) guardado.focus(); }, 1000); setTimeout(function () { var p = document.createElement('pre'); p.id = '__sonda'; p.textContent = 'foco-mismo-' + (document.activeElement === guardado); document.body.appendChild(p); }, 8500); })();</script>";
 // Script propio de cada escenario del ciclo de consulta (se inyecta junto a los demás).
 const SCRIPTS_ESCENARIO = {
     colgado: SCRIPT_COLGADO,
@@ -104,6 +122,9 @@ const SCRIPTS_ESCENARIO = {
     'antes-de-salir': SCRIPT_ANTES_DE_SALIR,
     'disparo-colgado': SCRIPT_DISPARO_COLGADO,
     'detalle-lento': SCRIPT_DETALLE_LENTO,
+    medianoche: SCRIPT_PAGINA_3,
+    'pagina-vacia': SCRIPT_PAGINA_3,
+    'foco-fila': SCRIPT_FOCO_FILA,
 };
 
 const iso = (ms) => new Date(ms).toISOString();
@@ -153,6 +174,12 @@ function registro(operationId, inicio, duracion, source, falla) {
 
 const operacion = (operationId, inicio, source, stepProgress) => ({ operationId, startedAt: iso(inicio), source, stepProgress });
 
+/** 25-19 (WR-53): 13 automáticas correctas de la tarde de hoy, una por hora de 12:15 a 23:15 de México y otra a las 23:45. */
+function tardeDeHoy() {
+    const inicios = Array.from({ length: 12 }, (_, i) => AHORA_FIJO + CUARTO + i * HORA).concat(AHORA_FIJO + 11 * HORA + 3 * CUARTO);
+    return inicios.map((t, i) => registro(String(i + 1).padStart(2, '0') + 'b4d6f8-1a3c-4e5a-8c7e-9f1b3d5a7c9e', t, 60 * SEG, 'cron', false));
+}
+
 /**
  * App de express con la página, los módulos y la API simulada de un escenario.
  * historial-abierto usa los datos de error (su primera fila terminada tiene un
@@ -164,7 +191,8 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
     if (!ESCENARIOS.includes(escenario)) throw new Error('Escenario desconocido: ' + escenario);
     const flujo = FLUJO[escenario] || escenario;
     const arranque = Date.now();
-    const reloj = () => AHORA_FIJO + (Date.now() - arranque);
+    // 25-19 (WR-53): en medianoche, 27/10 23:59:50 hasta la consulta de estado 2 y 28/10 00:00:10 desde la 3 (más lo transcurrido).
+    const reloj = () => (escenario === 'medianoche' ? MEDIANOCHE + (consultas < 3 ? -10 : 10) * SEG : AHORA_FIJO) + (Date.now() - arranque);
     const registros = escenario === 'vacio' ? [] : crearRegistros();
     let consultas = 0;
     let fija = null;
@@ -192,6 +220,9 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
         const inicio = AHORA_FIJO - 60 * SEG;
         fija = operacion(OP_REINICIO, inicio, 'manual', pasos(inicio, 15 * SEG, 3, true));
     }
+    // 25-19 (WR-53): medianoche y pagina-vacia suman las 13 de la tarde: 25 de hoy, 3 páginas.
+    const tarde = escenario === 'medianoche' || escenario === 'pagina-vacia' ? tardeDeHoy() : [];
+    registros.push(...tarde);
 
     /** Operación en curso del botón (avanza con el tiempo real) o la fija del escenario. */
     function operacionActual() {
@@ -231,10 +262,14 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
         }
         // 25-18 (WR-52): en reinicio, la consulta 2 no responde y desde la 3 la operación ya no está, sin registro.
         if (escenario === 'reinicio' && consultas > 2) fija = null;
+        // 25-19 (WR-53): desde la consulta 3, en medianoche entra la automática de las 00:00:01 del 28/10 y en
+        // pagina-vacia el historial pierde las 13 de la tarde; su consulta 2 no responde, como en reinicio.
+        if (consultas === 3 && escenario === 'medianoche') registros.push(registro(OP_MEDIANOCHE, MEDIANOCHE + SEG, 8 * SEG, 'cron', false));
+        if (consultas === 3 && escenario === 'pagina-vacia') registros.splice(0, registros.length, ...registros.filter((r) => !tarde.includes(r)));
         if (escenario === 'no-disponible') {
             return res.status(503).json(sobre(errorResult(['Servicio en mantenimiento'], 'Service unavailable')));
         }
-        if (escenario === 'sin-conexion' || (escenario === 'reinicio' && consultas === 2)) {
+        if (escenario === 'sin-conexion' || (consultas === 2 && (escenario === 'reinicio' || escenario === 'pagina-vacia'))) {
             return res.status(500).type('text/plain').send('Error interno de la vista previa');
         }
         const op = operacionActual();
