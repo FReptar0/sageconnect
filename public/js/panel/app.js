@@ -3,7 +3,7 @@ import { pedir, disparar, pedirCsv, descargar } from './api.js';
 import { crearVuelos, conTope, unaALaVez, aceptaUltimo, lecturaDetalle, trasResumen } from './ciclo.js';
 import { horaMx, horaCortaMx, claveDiaMx, compensacionMx } from './formatos.js';
 import { rangoDia, etiquetasDia } from './rangos.js';
-import { paramsHistorial, paramsRango } from './historial.js';
+import { paramsHistorial, paramsRango, paginaValida } from './historial.js';
 import { derivarPasos, deRegistro, duracionDe } from './pasos.js';
 import { derivarEstadoPagina, textoResumenPasos, subtitulo, textoEmpresa } from './estado.js';
 import { avisoInicio, avisoClic, avisoFin, textoProxima, textoUltimaCorrecta, textoUltimoError, textoServicio } from './textos.js';
@@ -46,7 +46,11 @@ export function App() {
         empresas: () => leer('empresas', '/api/system/tenants', d => d && act({ empresas: d.tenants.map(t => ({ id: t.id, base: t.name })) })),
         programa: () => leer('programa', '/api/schedule', d => act({ programa: d && d.tasks[0] })),
         salud: () => leer('salud', '/api/system/health'),
-        datos: (p = r.s) => (act({ hc: !0 }), leer('datos', '/api/schedule/history?' + paramsHistorial({ filtro: p.filtro, rango: rangoDia(p.dia, ahora()), page: p.pagina }), d => act({ datos: d || !1, hc: !1 }))),
+        // WR-53: página vacía con total > 0: se pide la última que existe.
+        datos: (p = r.s) => (act({ hc: !0 }), leer('datos', '/api/schedule/history?' + paramsHistorial({ filtro: p.filtro, rango: rangoDia(p.dia, ahora()), page: p.pagina }), d => {
+            const g = d?.total > 0 && !d.executions?.length && paginaValida(p.pagina, d.total);
+            g && g < p.pagina ? (act({ pagina: g, abierta: null }), L.datos({ ...p, pagina: g })) : act({ datos: d || !1, hc: !1 });
+        })),
         resumen: () => {
             const g = rangoDia('hoy', ahora());
             return leer('resumen', '/api/schedule/history/summary?' + new URLSearchParams({ from: g.desde, to: g.hasta }), async d => {
@@ -86,7 +90,8 @@ export function App() {
         if (recargar) return todas();
         if (!bien) return;
         const c = claveDiaMx(ahora());
-        if (r.dia != c) r.dia && (L.datos(), L.resumen()), r.dia = c;
+        // WR-53: el cambio de día vuelve a la página 1, como uno del usuario.
+        if (r.dia != c) r.dia && (act({ pagina: 1, abierta: null }), L.datos({ ...r.s, pagina: 1 }), L.resumen()), r.dia = c;
         if (Date.parse(r.s.programa?.nextRun) <= ahora()) r.mal.programa = 1;
         for (const k in r.mal) if (r.mal[k] && Date.now() - r.t[k] >= 30000) L[k]();
     };

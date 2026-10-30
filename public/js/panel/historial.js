@@ -36,6 +36,7 @@ export function paramsHistorial({ filtro, rango, page = 1, pageSize = 10 }) {
 }
 
 export const totalPaginas = (total, pageSize = 10) => total > 0 && pageSize > 0 ? Math.ceil(total / pageSize) : 0;
+export const paginaValida = (pagina, total, pageSize = 10) => Math.min(Math.max(1, pagina | 0), totalPaginas(total, pageSize) || 1);
 
 export function ventanaPaginas(actual, total) {
     if (total <= 7) return Array.from({ length: Math.max(0, total) }, (_, i) => i + 1);

@@ -42,18 +42,18 @@ export function TablaHistorial(p) {
     const v = !f.length && !fija && textoVacio({ filtro: p.filtro, dia, proximaHora: p.proximaHora });
     return html`<div class="sc-tabla-caja"><table class="sc-tabla" aria-labelledby=${T} aria-busy=${recargando}><thead><tr>${['Inicio', 'Origen', 'Duración', 'Pasos', 'Resultado', 'Operación', 'Detalle']
         .map(t => html`<th scope="col">${t}</th>`)}</tr></thead><tbody class=${recargando ? 'sc-recargando' : null}>${fija}${p.fallo ? ancho([html`<p>No se pudo cargar el historial. Revisa la conexión con el servidor y vuelve a intentarlo.</p>`,
-        boton2('Volver a cargar el historial', p.onRecargar)]) : p.cargando ? ancho('Cargando historial…') : v ? ancho([html`<b>${v.encabezado}</b>`, v.cuerpo]) : f.map((c, i) => {
-        const k = clave(c), ab = k == p.abierta, id = 'sc-det-' + i;
-        return [tr(ab ? ' sc-fila--abierta' : '', c, html`<button type="button" class="sc-despliegue" aria-expanded=${ab} aria-controls=${id} aria-label=${etiquetaDespliegue(c, dia == 'hoy' && a)}>${IconoChevron({ abierto: ab })}${ini(c.startedAt)}</button>`,
-            duracion(duracionDe(c)), c.stepsTotal ? c.stepsOk + ' de ' + c.stepsTotal : '—', c.success ? pil('Correcta', 'ok') : pil('Con error', 'error'), textoDetalleFila(c, { varias: p.varias }), { key: k, onClick: () => p.onAbrir(c) }),
-            ab && html`<tr key=${k + '+'} id=${id}><td class="sc-detalle" colspan="7"><${DetalleEjecucion} ...${p} fin=${c.finishedAt} /></td></tr>`];
+        boton2('Volver a cargar el historial', p.onRecargar)]) : p.cargando ? ancho('Cargando historial…') : v ? ancho([html`<b>${v.encabezado}</b>`, v.cuerpo]) : f.flatMap((c, i) => {
+        // WR-57: filas planas con clave y sin huecos: el foco no se pierde.
+        const k = clave(c), ab = k == p.abierta, id = 'sc-det-' + i, fila = tr(ab ? ' sc-fila--abierta' : '', c, html`<button type="button" class="sc-despliegue" aria-expanded=${ab} aria-controls=${id} aria-label=${etiquetaDespliegue(c, dia == 'hoy' && a)}>${IconoChevron({ abierto: ab })}${ini(c.startedAt)}</button>`,
+            duracion(duracionDe(c)), c.stepsTotal ? c.stepsOk + ' de ' + c.stepsTotal : '—', c.success ? pil('Correcta', 'ok') : pil('Con error', 'error'), textoDetalleFila(c, { varias: p.varias }), { key: k, onClick: () => p.onAbrir(c) });
+        return ab ? [fila, html`<tr key=${k + '+'} id=${id}><td class="sc-detalle" colspan="7"><${DetalleEjecucion} ...${p} fin=${c.finishedAt} /></td></tr>`] : [fila];
     })}</tbody></table></div>`;
 }
 
 export function Paginacion({ pagina: g, total, onPagina }) {
     const n = totalPaginas(total), b = (k, e, t, q, y) => html`<button type="button" key=${k} class=${y ? 'sc-pag sc-pag--actual' : 'sc-pag'} aria-label=${e} aria-current=${y ? 'page' : null}
 aria-disabled=${!q} onClick=${() => q && q != g && onPagina(q)}>${t}</button>`;
-    return n > 1 && html`<nav class="sc-paginacion" aria-label="Páginas del historial">${b('a', 'Página anterior', IconoChevron({ dir: 'izquierda' }), g > 1 && g - 1)}${ventanaPaginas(g, n)
+    return (n > 1 || g > 1) && html`<nav class="sc-paginacion" aria-label="Páginas del historial">${b('a', 'Página anterior', IconoChevron({ dir: 'izquierda' }), g > 1 && g - 1)}${ventanaPaginas(g, n)
         .map((x, i) => x == '…' ? html`<span key=${'p' + i} class="sc-pag__puntos" aria-hidden="true">…</span>` : b(x, 'Página ' + x, x, x, x == g))}${b('s', 'Página siguiente', IconoChevron(), g < n && g + 1)}</nav>`;
 }
 
