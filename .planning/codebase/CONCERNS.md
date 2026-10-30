@@ -150,6 +150,14 @@ Lesson: the always-on bug cascade was *not* the dominant cause for this specific
 - Current mitigation: Relies on environment configuration for HTTPS
 - Recommendations: Verify HTTPS enforcement at application and infrastructure level
 
+**Permissive CORS policy — FIXED in Phase 25 (plan 25-16, finding IN-01 of 25-REVIEW.md):**
+- Risk (before the fix): `src/server.js` reflected any `Origin` (`cors({ origin: true })`, with `x-api-key` among the allowed headers). A web page from another origin, opened by an operator on the internal network, could read from the operator's browser `/ejecucion.html` (which carries the API key injected in `<meta name="x-app-key">`), the history endpoints and the CSV export, and with that key call the write endpoints.
+- Exposure: since Phase 7, in production.
+- Fix: `cors({ origin: false })`. No response carries `Access-Control-*` headers, so the browser hands no response to another origin and does not let it send `x-api-key`. The dashboard pages and their calls are same-origin and work as before. Verified that no client in the repository uses the API from another origin (the pages call relative paths), and none is known outside it (confirmed 2026-10-29). Non-browser callers (operator scripts, Postman) never depended on CORS, and neither does the outbound call to the license validation service. The `cors` dependency stays.
+- Files: `src/server.js` (CORS block only)
+- Tests: `tests/api/cors-mismo-origen.test.js` (O-01..O-04, against the real `src/server.js`) and the replica of the middleware stack in `tests/api/security.test.js`.
+- Residual: the key is still in the page for anyone who reaches port 3030 directly, by the server-side injection design described in `.planning/codebase/ARCHITECTURE.md` ("Server-Side HTML Key Injection"); that control is the network. Also, a browser client outside the repository cannot be ruled out from the code: if one appears, add its origin to an allow-list, `cors({ origin: [...] })`.
+
 ## Performance Bottlenecks
 
 **Large File Processing Without Streaming:**

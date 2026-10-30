@@ -62,7 +62,7 @@ The history is a single JSON file directly under the configured `LOG_PATH`, next
 - **Retention:** the last **7 days**, with a hard cap of **2,000 records** (the newest are kept). At the default 15-minute cadence, 7 days are about 672 cycles. Older records are dropped when the service starts and every time a record is added.
 - **Writes:** the whole file is rewritten, through a temporary file and a rename, every time a record is added (a cycle ends, the lock is auto-released or force-released, or a tick is skipped because the license is not valid). The temporary file is flushed to disk (fsync) before the rename, so a power cut cannot leave a renamed file without its contents.
 - **Restarts and deploys:** the service reloads the file at startup. A deploy does not touch it: the dist repo ignores `logs/`, and `git reset --hard` never deletes ignored or untracked files (a `LOG_PATH` outside the install directory is not touched at all).
-- **Not recorded:** a cycle cut off halfway by a service restart or a crash. The record is written when the cycle ends.
+- **Not recorded:** a cycle cut off halfway by a service restart or a crash. The record is written when the cycle ends. If the panel was open and the button had started that run (a manual run: the panel button or "Ejecutar Ahora"), the panel shows the error notice "La ejecución no terminó" ("Operación {op8}. Se interrumpió antes de terminar, por ejemplo por un reinicio del servicio, y no quedó en el historial.", where `{op8}` is the first 8 characters of the operation id) instead of a result. A scheduled run cut off this way shows no notice.
 
 The history writes its lines to `<LOG_PATH>\sageconnect\<YYYY-MM-DD>\OperationManager.log`:
 
@@ -101,12 +101,12 @@ In both `load-failed` lines, `motivo=` says why the file could not be loaded:
 
 ### Endpoints
 
-All `/api/schedule/history` endpoints need a valid license (HTTP 503 otherwise), like the rest of `/api/schedule`; none needs the API key. Times are ISO 8601 in UTC.
+All `/api/schedule/history` endpoints need a valid license (HTTP 503 otherwise), like the rest of `/api/schedule`; none needs the API key. `from` and `to` are ISO 8601 with an explicit offset, `Z` or `±hh:mm` (for example `2026-10-27T06:00:00Z` or `2026-10-27T00:00:00-06:00`, the same instant). A time without an offset, or a date alone, returns 400, so the time zone of the server never changes the result.
 
 | Request | Returns |
 |---------|---------|
 | `GET /api/schedule/history` | With no parameters: the last 24 h, full records, same shape as before (`executions`, `count`), now with `source` and `steps`. |
-| `GET /api/schedule/history?from=…&to=…&origin=…&result=…&page=…&pageSize=…` | Any of these parameters switches to one page of compact records, newest first: `executions`, `count`, `total`, `page`, `pageSize`. `from` and `to` are ISO 8601 (`to` after `from`), `origin` is `manual` or `cron`, `result` is `ok` or `error`, `page` goes from 1 to 1000 (default 1) and `pageSize` from 1 to 50 (default 10). Invalid values return 400. |
+| `GET /api/schedule/history?from=…&to=…&origin=…&result=…&page=…&pageSize=…` | Any of these parameters switches to one page of compact records, newest first: `executions`, `count`, `total`, `page`, `pageSize`. `from` and `to` are ISO 8601 with an explicit offset (`to` after `from`), `origin` is `manual` or `cron`, `result` is `ok` or `error`, `page` goes from 1 to 1000 (default 1) and `pageSize` from 1 to 50 (default 10). Invalid values return 400. |
 | `GET /api/schedule/history/summary?from=…&to=…` | `total`, `ok`, `error`, `avgDurationMs`, `lastOk`, `lastError`, `latest`. `from` and `to` are required. |
 | `GET /api/schedule/history/export?from=…&to=…` (plus `origin` or `result`) | A CSV with every filtered record (not paged), UTF-8 with BOM so that Excel shows accents correctly, named `historial-ejecuciones_<day>[_a_<day>]_<filter>.csv`. `from` and `to` are required. |
 | `GET /api/schedule/history/:operationId` | The full record of one operation, with its steps (there can be two when the auto-release cut it, the most recent first); 404 if it is not in the history. |

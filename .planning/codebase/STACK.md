@@ -21,7 +21,7 @@
 
 - `express@^4.21.1` — web server and routing.
 - `helmet@^8.1.0` — security headers (CSP disabled for inline dashboard scripts).
-- `cors@^2.8.6` — CORS middleware (allow-list of methods + `x-api-key`).
+- `cors@^2.8.6` — CORS middleware, configured with `origin: false` since Phase 25 (same origin only; no `Access-Control-*` headers; IN-01).
 - `express-rate-limit@^7.5.1` — global 2000/15-min, write-limiter 10/min.
 
 **Scheduling**

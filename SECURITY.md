@@ -55,7 +55,7 @@ All configuration lives in a **single `.env`** file at the repo root (since v1.1
 
 - All Focaltec calls go through the singleton `PortalClient` (`src/utils/PortalClient.js`) with a hard 30 s timeout (`PORTAL_HTTP_TIMEOUT_MS`).
 - Per-tenant credentials are injected as headers (`PDPTenantKey`, `PDPTenantSecret`) — never logged, never sent in URLs.
-- Express adds `helmet` (security headers, CSP disabled for inline dashboard scripts), CORS (allow-list of methods + the `x-api-key` header only), and `express-rate-limit` (global 2000 req/15 min, write-endpoint 10 req/min).
+- Express adds `helmet` (security headers, CSP disabled for inline dashboard scripts), CORS restricted to the same origin (`cors({ origin: false })`: no response carries `Access-Control-*` headers, so a page from another origin cannot read the responses), and `express-rate-limit` (global 2000 req/15 min, write-endpoint 10 req/min).
 - Dashboard authentication: `SAGECONNECT_API_KEY` is dual-purpose — it gates the dashboard XHR via `requireApiKey` middleware **and** identifies this installation to the license server. The browser receives it through a server-side `<meta name="x-app-key">` injection (`src/server.js` `serveHtmlWithKey()`); operators never paste it, and it never appears in URLs or logs.
 
 ### License Validation
