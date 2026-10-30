@@ -32,11 +32,7 @@ function createTestApp() {
 
     // Security middleware (same order as server.js)
     app.use(helmet({ contentSecurityPolicy: false }));
-    app.use(cors({
-        origin: true,
-        methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'x-api-key'],
-    }));
+    app.use(cors({ origin: false }));
 
     app.use(express.json());
 
@@ -94,21 +90,21 @@ describe('CORS Headers', () => {
         });
     });
 
-    test('response includes Access-Control-Allow-Origin when Origin header sent', async () => {
+    test('a cross-origin request gets no Access-Control-Allow-Origin (same-origin only)', async () => {
         const res = await request(app)
             .get('/api/system/health')
             .set('Origin', 'http://localhost:3000');
-        expect(res.headers['access-control-allow-origin']).toBeDefined();
+        expect(res.headers['access-control-allow-origin']).toBeUndefined();
     });
 
-    test('preflight OPTIONS request returns allowed methods', async () => {
+    test('a cross-origin preflight gets no CORS headers', async () => {
         const res = await request(app)
             .options('/api/system/health')
             .set('Origin', 'http://localhost:3000')
             .set('Access-Control-Request-Method', 'GET')
             .set('Access-Control-Request-Headers', 'x-api-key');
-        expect(res.status).toBe(204);
-        expect(res.headers['access-control-allow-headers']).toMatch(/x-api-key/i);
+        expect(res.headers['access-control-allow-origin']).toBeUndefined();
+        expect(res.headers['access-control-allow-headers']).toBeUndefined();
     });
 });
 

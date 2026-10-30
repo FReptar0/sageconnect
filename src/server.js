@@ -21,12 +21,11 @@ const app = express();
 // Helmet -- security headers (CSP disabled for dashboard inline scripts)
 app.use(helmet({ contentSecurityPolicy: false }));
 
-// CORS -- allow cross-origin requests with API key header
-app.use(cors({
-    origin: true,
-    methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'x-api-key'],
-}));
+// CORS cerrado (fase 25, IN-01): el tablero y sus llamadas son del mismo origen.
+// Con origin: false no sale ninguna cabecera Access-Control-*, así que una página
+// de otro origen no puede leer las respuestas, incluida la llave que inyecta
+// serveHtmlWithKey. Los clientes que no son navegador no dependen de CORS.
+app.use(cors({ origin: false }));
 
 // Global API rate limiter -- 2000 requests per 15 minutes
 // Calibrated for the Phase 17 dashboard polling pattern:
