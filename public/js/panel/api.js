@@ -7,15 +7,15 @@ export function resolverLlave() {
     }
 }
 
-const llamar = (url, method) => {
+const llamar = (url, method, senal) => {
     const llave = resolverLlave();
-    return fetch(url, { method, headers: llave ? { 'x-api-key': llave } : {} });
+    return fetch(url, { method, headers: llave ? { 'x-api-key': llave } : {}, signal: senal });
 };
 const leerJson = (res) => res.json().catch(() => null);
 
-export async function pedir(url, { method = 'GET' } = {}) {
+export async function pedir(url, { method = 'GET', senal } = {}) {
     try {
-        const res = await llamar(url, method);
+        const res = await llamar(url, method, senal);
         const cuerpo = await leerJson(res);
         const hora = res.ok && cuerpo && cuerpo.meta && cuerpo.meta.timestamp;
         return { ok: res.ok, status: res.status, cuerpo, hora: hora || null };
@@ -24,13 +24,13 @@ export async function pedir(url, { method = 'GET' } = {}) {
     }
 }
 
-export const disparar = () => pedir('/api/schedule/background-cycle/trigger', { method: 'POST' });
+export const disparar = senal => pedir('/api/schedule/background-cycle/trigger', { method: 'POST', senal });
 
 const csv = (ok, status, extra) => ({ ok, status, blob: null, nombre: null, mensaje: null, ...extra });
 
-export async function pedirCsv(params) {
+export async function pedirCsv(params, senal) {
     try {
-        const res = await llamar('/api/schedule/history/export?' + new URLSearchParams(params));
+        const res = await llamar('/api/schedule/history/export?' + new URLSearchParams(params), 'GET', senal);
         if (!res.ok) {
             const cuerpo = await leerJson(res);
             const primero = cuerpo && Array.isArray(cuerpo.errors) ? cuerpo.errors[0] : null;

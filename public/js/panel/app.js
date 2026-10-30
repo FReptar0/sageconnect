@@ -1,5 +1,6 @@
 import { html, render, useState, useEffect, useRef } from './vista.js';
 import { pedir, disparar, pedirCsv, descargar } from './api.js';
+import { crearVuelos, conTope, unaALaVez } from './ciclo.js';
 import { horaMx, horaCortaMx, claveDiaMx, compensacionMx } from './formatos.js';
 import { rangoDia, etiquetasDia } from './rangos.js';
 import { paramsHistorial, paramsRango } from './historial.js';
@@ -18,10 +19,11 @@ export function App() {
     const [s, setS] = useState({ errores: [], avisos: [], filtro: 'todas', dia: 'hoy', pagina: 1 });
     const r = useRef({ q: 0, h: 0, n: 0, t: {}, mal: {}, u: {} }).current;
     r.s = s;
+    r.v ||= crearVuelos();
     const act = p => setS(x => ({ ...x, ...p }));
     const ahora = () => Date.now() + (r.desfase || 0);
-    const pide = async url => {
-        const x = await pedir(url), t = Date.parse(x.hora);
+    const pide = async (url, tipo = 'otro') => {
+        const x = await conTope(r.v, tipo, Date.now(), s => pedir(url, { senal: s })), t = Date.parse(x.hora);
         if (t) r.desfase = t - Date.now();
         return x;
     };
@@ -67,7 +69,7 @@ export function App() {
         L.resumen(); L.programa(); L.datos();
     };
     const tick = async () => {
-        const n = ++r.q, x = await pide('/api/operations/status');
+        const n = ++r.q, x = await pide('/api/operations/status', 'estado');
         if (n < r.h) return;
         r.h = n;
         const ops = datos(x)?.operations, o = ops?.['background-cycle'], bien = ops instanceof Object && (!o || !!o.operationId);
@@ -85,10 +87,11 @@ export function App() {
         if (Date.parse(r.s.programa?.nextRun) <= ahora()) r.mal.programa = 1;
         for (const k in r.mal) if (r.mal[k] && Date.now() - r.t[k] >= 30000) L[k]();
     };
+    r.tk ||= unaALaVez(tick);
     const ejecutar = async () => {
         if (r.propio) return;
         r.propio = 1; act({ propio: true });
-        const x = await disparar(), id = datos(x)?.operationId;
+        const x = await conTope(r.v, 'otro', Date.now(), disparar), id = datos(x)?.operationId;
         if (id || x.status == 409) {
             r.h = ++r.q;
             if (id) { r.visto = id; r.fuente = 'manual'; }
@@ -96,7 +99,7 @@ export function App() {
         }
         agregar(id ? avisoInicio(op8(id)) : avisoClic(x.status, x.cuerpo));
         r.propio = 0; act({ propio: false });
-        tick();
+        r.tk();
     };
     const ver = k => x => (act({ pagina: 1, [k]: x, abierta: null }), L.datos({ ...r.s, pagina: 1, [k]: x }));
     const verPasos = async c => {
@@ -106,23 +109,25 @@ export function App() {
     };
     const exportar = async () => {
         act({ exportando: 1 });
-        const x = await pedirCsv(paramsRango({ filtro: r.s.filtro, rango: rangoDia(r.s.dia, ahora()) }));
+        const x = await conTope(r.v, 'csv', Date.now(), s => pedirCsv(paramsRango({ filtro: r.s.filtro, rango: rangoDia(r.s.dia, ahora()) }), s));
         act({ exportando: 0 });
         x.ok ? descargar(x.blob, x.nombre) : agregar({ tipo: 'error', titulo: 'No se pudo exportar el CSV', cuerpo: x.status == 503 && x.mensaje || 'No hubo respuesta del servidor. Inténtalo de nuevo en unos segundos.' });
     };
     useEffect(() => {
         let h;
-        const parar = () => clearInterval(h), seguir = () => { parar(); tick(); h = setInterval(tick, 3500); };
-        const oyentes = [[document, 'visibilitychange', () => document.hidden ? parar() : seguir()], [window, 'pagehide', parar], [window, 'beforeunload', parar]];
-        seguir();
+        const parar = () => { clearInterval(h); r.v.cancelar('estado'); r.h = ++r.q; };
+        const seguir = () => { parar(); r.tk(); h = setInterval(() => { r.v.vencer(Date.now()); r.tk(); }, 3500); };
+        const oyentes = [[document, 'visibilitychange', () => document.hidden ? parar() : seguir()], [window, 'pagehide', parar],
+            [window, 'pageshow', e => e.persisted && !document.hidden && seguir()]];
+        if (!document.hidden) seguir();
         oyentes.forEach(([o, t, f]) => o.addEventListener(t, f));
-        return () => { parar(); oyentes.forEach(([o, t, f]) => o.removeEventListener(t, f)); };
+        return () => { parar(); r.v.cancelar(); oyentes.forEach(([o, t, f]) => o.removeEventListener(t, f)); };
     }, []);
 
     const a = ahora(), o = s.operacion, u = s.ultimo, cong = s.fallo || s.es503, sinReg = s.resumen && !s.resumen.latest && !u;
     const d = o ? derivarPasos({ steps: o.stepProgress, empresas: s.empresas, enCurso: true }) : deRegistro(u, s.empresas);
     const e = derivarEstadoPagina({ ...s, leyendo: s.leyendo || !u && !sinReg, derivado: d, proxima: s.programa?.nextRun, ahoraMs: a });
-    const hs = r.desfase != null && horaCortaMx(a), pr = s.programa, rs = s.resumen, v = s.empresas?.length > 1, sv = textoServicio(s.salud), hf = s.datos === !1 && !s.hc;
+    const hs = r.desfase != null && horaCortaMx(a), pr = s.programa, rs = s.resumen, v = s.empresas?.length > 1, sv = textoServicio(s.salud, s.fallo), hf = s.datos === !1 && !s.hc;
     return html`<${BarraSuperior} info=${s.info} conexion=${!s.respondio ? 'espera' : s.fallo ? 'mal' : 'ok'} horaServidor=${hs} />
 <main class="sc-main"><${EncabezadoPagina} subtitulo=${subtitulo(s.programa?.cronExpression)} empresa=${textoEmpresa(s.info)} />
 <${TarjetaEstado} estado=${e} metadatos=${e.metadatos} boton=${s.propio ? { etiqueta: 'Iniciando…', deshabilitado: true, icono: 'spinner' } : e.boton}

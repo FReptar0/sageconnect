@@ -53,7 +53,7 @@ export const textoUltimaCorrecta = (c, a) => c ? cuando(c.startedAt, a) + ' · '
 export const textoUltimoError = (c, a, varias) => c ? cuando(c.startedAt, a) + ' · ' + (c.failedStep ? conEmpresa(c, varias) + ': ' : '') + motivoCorto(c.failedReason)
     : 'Sin errores en los últimos 7 días';
 
-export function textoServicio(s) {
-    const t = typeof s?.uptime == 'number' ? Date.parse(s.timestamp) - s.uptime * 1000 : NaN;
+export function textoServicio(s, sinRespuesta) {
+    const t = !sinRespuesta && typeof s?.uptime == 'number' ? Date.parse(s.timestamp) - s.uptime * 1000 : NaN;
     return t ? 'En ejecución · desde ' + fechaCortaMx(t) + ' ' + horaCortaMx(t) : 'Sin respuesta';
 }
