@@ -156,4 +156,28 @@ plan, con auditoría de llamadores y de las pruebas de paridad.
 
 ## IN-04 e IN-51 a IN-55 — informativos de la revisión que quedan fuera de la fase
 
-No se arreglan en la fase; su detalle y su arreglo sugerido viven en `25-REVIEW.md`, y el SUMMARY del plan que los roza dice su estado (IN-04 en 25-15; IN-51 a IN-55 en 25-17; IN-53 e IN-54 en 25-18; IN-52 en 25-19). IN-56 queda cerrado en parte por el arnés de 25-17 a 25-19: la lógica, en módulos puros con Jest; el cableado, en la prueba de humo, que sigue fuera de `npm test`.
+No se arreglan en la fase; su detalle y su arreglo sugerido viven en la revisión original (`25-REVIEW.md` en `cff36db`), el `25-REVIEW.md` vigente —la re-revisión del cierre de huecos— los lista en «Lo que sigue abierto de la revisión original», y el SUMMARY del plan que los roza dice su estado (IN-04 en 25-15; IN-51 a IN-55 en 25-17; IN-53 e IN-54 en 25-18; IN-52 en 25-19). IN-56 queda cerrado en parte por el arnés de 25-17 a 25-19: la lógica, en módulos puros con Jest; el cableado, en la prueba de humo, que sigue fuera de `npm test`.
+
+---
+
+## D-25-04 — `log-generator.test.js` espera 50 ms fijos a que winston escriba
+
+**Descubierto:** 2026-10-30, en la comparación previa al primer cambio de 25-15. Ya estaba anotado en `STATE.md` desde 20.5-04 como carrera del vaciado asíncrono de winston.
+
+**Qué pasa.** La prueba «LogGenerator file-handle cache writes log file content to disk under sageconnect/<date>/<fileName>.log» (`tests/utils/log-generator.test.js:79`) duerme 50 ms y luego revisa que el archivo exista. Con la suite completa en paralelo y la máquina cargada, a veces el archivo llega tarde y la prueba sale en rojo; sola pasa siempre. Ni la prueba ni `src/utils/LogGenerator.js` cambian desde `150ffff`.
+
+**Cómo se trató en la fase.** Decisión técnica del orquestador del 2026-10-30, igual que la cláusula (b) de D-25-01: la suite sola en verde y una comparación completa más, que debe dar `MISMO-CONJUNTO`. Cada corrida quedó en el SUMMARY de su plan (25-15 en adelante).
+
+**Arreglo propuesto.** Que la prueba espere al archivo con un sondeo con tope, en lugar de dormir 50 ms. Va en la misma tarea rápida que D-25-01, después de la fase.
+
+---
+
+## D-25-05 — `public/schedule.html` pinta el `summary` del historial con `innerHTML` sin escapar (preexistente)
+
+**Descubierto:** 2026-10-30, en la re-revisión del cierre de huecos (`25-REVIEW.md`, «Fuera del alcance»).
+
+**Qué pasa.** `public/schedule.html:477-492` arma la tabla del historial con `innerHTML` e interpola `exec.summary` sin escapar. El `reason` de «Forzar liberación» es texto libre que entra a `summary`; desde 25-15 `summary` se limpia de ids, pero no de HTML. Es un XSS almacenado que requiere la llave del API.
+
+**Por qué no en la fase.** `schedule.html` no es parte de la fase 25: es una de las páginas anteriores que el alcance del 2026-10-27 planea ocultar (404 → panel).
+
+**Arreglo propuesto.** Escapar los campos que `schedule.html` interpola en esa tabla, como tarea rápida, o retirar la página cuando se oculten las páginas anteriores. Anotarlo también en `.planning/codebase/CONCERNS.md`.
