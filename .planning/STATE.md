@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.4
 milestone_name: Retry policies
 status: executing
-stopped_at: Completed 25-19-PLAN.md
-last_updated: "2026-10-30T17:29:10.524Z"
+stopped_at: Segunda ronda de huecos planeada (25-20 a 25-23); 25-13 en espera
+last_updated: "2026-10-30T20:54:59.000Z"
 last_activity: 2026-10-30
 progress:
   total_phases: 9
   completed_phases: 7
-  total_plans: 58
+  total_plans: 62
   completed_plans: 57
-  percent: 98
+  percent: 92
 ---
 
 # Project State
@@ -26,7 +26,21 @@ See: .planning/PROJECT.md (updated 2026-04-29 after v2.3 milestone)
 ## Current Position
 
 Phase: 25 (panel-de-ejecucion-con-historial-real-de-corridas) — EXECUTING
-Plan: 19 of 19
+Plan: 20 of 23
+
+**2026-10-30 — Segunda ronda de huecos PLANEADA (25-20 a 25-23)**, desde la re-revisión de `61a610c`.
+
+- **Planes:** 25-20 (WR-101, más el residual IN-102 en CONCERNS; servidor, ola 10), 25-21 (IN-101; página, ola 10), 25-22 (WR-102; página, ola 11) y 25-23 (columna Detalle de la fila cerrada en un corte entre pasos; servidor y panel, ola 12). 25-13 pasa a la ola 13 y sigue en espera.
+- **Decisiones de Yahir del 2026-10-30:**
+  - «Después del paso N… (Recomendado)»: en un corte entre pasos, la parte A dice «Después del paso N de T, {nombre}: {motivo}.».
+  - ««pasos sin registrar» (Recomendado)»: fila nueva del catálogo, con el largo «la ejecución siguió después de soltar el candado».
+  - Se suman a la frase de WR-102 ya aprobada.
+- **Decisiones del orquestador:** sin «Mensaje del servicio» para los códigos internos de corte; 25-23 aplica la forma A' a la columna Detalle; el CSV no cambia (contrato D-16).
+- **Revisión de planes:**
+  - Iteración 1: 0 bloqueantes, 2 advertencias y 5 informativos, corregidos por el planificador, con H-32 a H-34 y el resumen sin duración.
+  - Iteración 2: 0 bloqueantes, 2 advertencias y 2 informativos. El orquestador corrigió a mano el 18/23 de ROADMAP, la atribución de la línea de 25-22, el caso negativo `['Timeout extra']` en Q-28 y los `<output>`. Que 25-22 sea grande se acepta.
+- **Topes de JS propio:** 54,300 / 56,300 / 56,700; la página queda en ≤ 88,747 con todos los topes (límite duro 90,000).
+- **Cobertura:** 12/12 requisitos y 23/23 decisiones.
 
 **2026-10-30 — Cierre de huecos EJECUTADO (25-14 a 25-19) y re-revisión hecha; segunda ronda decidida.**
 
@@ -400,8 +414,8 @@ Previous session result: `/gsd-execute-phase 20.3` — **plan 20.3-03 executed a
 Earlier session result: `/gsd-execute-phase 20.3` — **plan 20.3-02 executed and complete.** Two atomic commits on `feat/reintentos`: `47333ad` (feat — the one-line `ef.errorCount AS errorCount,` projection plus three lines of Spanish comment in `src/controller/PortalOC_Creator.js`) and `3f3e6d8` (test — 22 added lines in `tests/controller/PortalOC_Creator.cron-where.test.js`), plus `532a551` (docs — the SUMMARY). Exactly the two files named in `files_modified`, **26 insertions and 0 deletions total**; no untouchable moved (`git diff -U0 … | grep -c 'NOT EXISTS\|buildScopeWhere\|buildErrorStatsApply\|computeRetryEligibility\|ORDER BY'` = 0). Full-suite gate held **identical** to the post-20.3-01 baseline — 6 failed suites / 35 passed / 41 total, 7 failed / 1 skipped / 514 passed / 522 total, failing set verified by name — which is the correct outcome for a plan that adds assertions rather than tests. `tests/schema-guard.test.js` 5/5; `tests/controller tests/scripts tests/utils` 11 suites / 97 tests all green; the cron-where suite 4/4 with the same four test names, which is SPEC RETRY-D3's own acceptance sentence. The H-4 negative control was executed and reverted (never committed). Zero Rule 1-3 auto-fixes; two defective plan acceptance criteria and one plan self-contradiction were resolved by intent and documented in the SUMMARY. **No runtime behaviour changed** — the projection is a constant that adds no join, predicate or row, and nothing reads the new column beyond the existing `attempts=` log field until plan 20.3-03 lands.
 Earlier session result: `/gsd-execute-phase 20.3` — **plan 20.3-01 executed and complete.** Two atomic commits on `feat/reintentos`: `c9773a4` (feat — `src/utils/GetPurchaseOrders.js`, 146 lines) and `5c1dc9b` (test — `tests/utils/GetPurchaseOrders.test.js`, 258 lines, 22 green cases), plus `ecbcc89` (docs — the SUMMARY). Exactly two files created, zero existing files modified: nothing in `src/controller/`, `SQLServerConnection.js`, `RetryPolicy.js`, `GetProviders.js`, `src/scripts/` or `jest.config.js` was touched. Full-suite gate held at the CLAUDE.md §6 baseline — 6 failed suites / 7 failed tests of 522, same failing set verified by name, with one NEW green suite (35 passed vs 34) and +22 tests. Three Rule 2/3 auto-fixes, all inside the two authorised files, all documented in the SUMMARY. Nothing consumes the helper yet — this plan changes no runtime behaviour; the first tick that issues portal GETs will be the one that deploys plan 20.3-03.
 Earlier session result: `/gsd-complete-milestone v2.3` workflow completed. Pre-close audit found 2 unrelated payment-upload todos → user chose **Acknowledge & defer** (recorded under Deferred Items). Archive files created: `.planning/milestones/v2.3-ROADMAP.md` (full phase details + 17 key decisions + accomplishments + boundary lifting summary) and `.planning/milestones/v2.3-REQUIREMENTS.md` (14/14 REQs marked complete with traceability). MILESTONES.md entry added with stats (3 phases, 10 plans, 89 commits, 6 days, 14 REQs, 17/17 threats). ROADMAP.md reorganized with milestone groupings (collapsible `<details>` sections per milestone). PROJECT.md evolved: 9 v2.3 requirements moved to Validated, "Current Milestone" section replaced with "Recently Shipped" outcome summary, 17 new Key Decisions appended, footer updated. RETROSPECTIVE.md appended with v2.3 milestone section (what worked, what was inefficient, patterns established, key lessons), Cross-Milestone Trends tables updated, Top Lessons extended (3 → 7). STATE.md cleared and reset (decisions log moved to PROJECT.md). Safety commit `9651348 chore: archive v2.3 milestone files`. REQUIREMENTS.md removed via `git rm` (history preserved, fresh for next milestone). Git tag v2.3 created. Branching strategy "none" per init — no branch operations.
-Stopped at: Cierre de huecos ejecutado (25-14 a 25-19) y re-revisado; segunda ronda de huecos decidida por Yahir (2026-10-30); 25-13 sigue en espera
-Resume next: fase 25 — segunda ronda de huecos de la re-revisión (`25-REVIEW.md` de `61a610c`): `/gsd-plan-phase 25 --gaps` con WR-101, WR-102 (texto aprobado: «Lo que la ejecución hizo después del corte no quedó registrado.») e IN-101, más IN-102 en CONCERNS; luego `/gsd-execute-phase 25 --gaps-only`, de a uno, con `SAGECONNECT_HOOKS_BYPASS=1`. Después, cuando los reintentos estén en producción y zcl-rds-test esté libre, `/gsd-execute-phase 25` retoma 25-13 (prueba en zcl-rds-test, con las revisiones manuales que 25-12 le dejó en los puntos 11 a 13 de su Tarea 4). Al terminar 25-13: verificación de la fase y cierre. Pendiente aparte, después de la fase: tarea rápida D-25-01 (pruebas de rutas que escuchan solo en 127.0.0.1) y D-25-03 (arreglo estructural de WR-01); ver `deferred-items.md`. Si la fase tiene tarea de Notion, su trailer `Notion-Task` va en el merge.
+Stopped at: Segunda ronda de huecos planeada y revisada (25-20 a 25-23); 25-13 sigue en espera
+Resume next: fase 25 — `/gsd-execute-phase 25 --gaps-only` para la segunda ronda: 25-20 → 25-21 → 25-22 → 25-23, de a uno, con `SAGECONNECT_HOOKS_BYPASS=1`. Después, cuando los reintentos estén en producción y zcl-rds-test esté libre, `/gsd-execute-phase 25` retoma 25-13 (prueba en zcl-rds-test, con las revisiones manuales que 25-12 le dejó en los puntos 11 a 13 de su Tarea 4). Al terminar 25-13: verificación de la fase y cierre. Pendiente aparte, después de la fase: tarea rápida D-25-01 (pruebas de rutas que escuchan solo en 127.0.0.1) y D-25-03 (arreglo estructural de WR-01); ver `deferred-items.md`. Si la fase tiene tarea de Notion, su trailer `Notion-Task` va en el merge.
 Earlier resume note (rama de reintentos): `/gsd-verify-work 20.6`. Los tres huecos que la verificacion abrio estan cerrados y sus tres SUMMARY estan en disco. **Lo que ese comando necesita y ya esta escrito:** el `20.6-VERIFICATION.md` con sus `gaps[]`, y los tres SUMMARY con sus tablas de mutacion. **Lo que queda ABIERTO del `20.6-REVIEW.md`, con la decision visible:** **WR-02** es el candidato mas fuerte —la fase quito el `try/catch` que envolvia el envio en los dos despachadores apoyandose en un contrato de «nunca lanza» que `logGenerator` puede violar; es un cambio de comportamiento en un archivo critico y merece su propio SPEC y su propia autorizacion—, y detras van **WR-03** (normalizar el error multilinea en las dos lineas de bitacora, con la normalizacion ya copiable de `PortalOC_Creator.js:825`), **WR-05**, **WR-06** e **IN-01 a IN-06**. **Higiene para el retro:** el encabezado de `tests/integration/payment-report-dispatch.test.js` (L7-8) sigue afirmando que el diff de `eom-dispatch.test.js` «debe quedar vacio»; era una restriccion de la fase 20.5 y los planes 20.6-08 y 20.6-07 han anadido casos ahi con autorizacion explicita. Y el retro tiene que recoger las **nueve** ocurrencias del defecto de conteo/prediccion de la fase.
 
 Earlier resume note (ya ejecutada): `/gsd-plan-phase 20.6`. La fase 20.5 está COMPLETA (sus cinco planes en tierra) y pendiente de `/gsd-verify-work 20.5`. **Lo que le deja esta ola:** `shouldDispatchPaymentReport`, `paymentPeriodOf` y `buildEomEmailHtml(rows, 'pos', 'po-alert')` ya existen, exportados y probados; el plan 05 sólo tiene que **cablearlos** — armar la ruta del centinela como `logs/payment-report-{YYYY-MM}-{periodo}.sent` con `paymentPeriodOf(now)`, escribirla con el `writeSentinelAtomically` que ya existe (no añadir un segundo mecanismo de centinela) e inyectar `config.notifications.paymentReport` tal como `dispatchEomIfDue` inyecta `config.eom`. **Regla que hereda:** la variante `po-alert` es INERTE fuera de la rama `pos`; si alguna vez hace falta una del lado de pagos, tendrá que ramificar también por `category`. **Punto de comparación para medir el baseline:** 678/686 con 6 suites en rojo, tomado con la ola 2 completa y el árbol limpio.
