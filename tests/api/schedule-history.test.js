@@ -6,6 +6,7 @@ const request = require('supertest');
 
 /**
  * Rutas del historial (fase 25, plan 25-07, casos A-01..A-09).
+ * El plan 25-16 agrega tres filas de A-03 y A-10: from y to exigen zona explícita (IN-03, D-17).
  *
  * GET /api/schedule/history en sus dos modos (sin parámetros: las últimas 24 h con la
  * forma de siempre; con parámetros: rango, filtros y páginas de registros compactos),
@@ -360,6 +361,10 @@ describe('Rutas del historial (fase 25, plan 25-07)', () => {
         ['result fuera de lista', { ...RANGOS.hoy, result: 'x' }],
         ['to anterior a from', { from: RANGOS.hoy.to, to: RANGOS.hoy.from }],
         ['to igual a from', { from: RANGOS.hoy.from, to: RANGOS.hoy.from }],
+        // IN-03 (25-16): sin zona, el valor dependería de la zona del equipo.
+        ['from sin zona', { from: '2026-10-27T00:00:00', to: RANGOS.hoy.to }],
+        ['to sin zona', { from: RANGOS.hoy.from, to: '2026-10-28T00:00:00' }],
+        ['fecha sola', { from: '2026-10-27', to: RANGOS.hoy.to }],
     ])('A-03 (validación): %s → 400', async (_caso, params) => {
         const res = await request(server).get(conParametros('/api/schedule/history', params));
 
@@ -558,5 +563,36 @@ describe('Rutas del historial (fase 25, plan 25-07)', () => {
         expect(warn[0][2]).toContain('EPERM');
         // Tampoco se activó la red final de la cadena del disparo.
         expect(lineasDeBitacora('ScheduleRoutes', 'error', '[FATAL]')).toHaveLength(0);
+    });
+
+    test('A-10 (IN-03, D-17): un desfase explícito da lo mismo que Z, y sin zona el resumen y el CSV responden 400', async () => {
+        cargarConjuntoFijo();
+        congelarReloj();
+        const listar = async (params) => {
+            const res = await request(server).get(conParametros('/api/schedule/history', { ...params, pageSize: 50 }));
+            expect(res.status).toBe(200);
+            return res.body.data;
+        };
+
+        // (a) El mismo día de México, con -06:00 en lugar de Z: las mismas filas.
+        const conZ = await listar(RANGOS.hoy);
+        const conDesfase = await listar({ from: '2026-10-27T00:00:00-06:00', to: '2026-10-28T00:00:00-06:00' });
+        expect(conZ.total).toBe(ESPERADOS.hoy.todas.total);
+        expect(conDesfase.total).toBe(conZ.total);
+        expect(ids(conDesfase.executions)).toEqual(ids(conZ.executions));
+
+        // (b) el resumen sin zona en from y (c) el CSV sin zona en to: 400, y (d) el primer error lo dice.
+        const casos = [
+            ['/api/schedule/history/summary', { from: '2026-10-27T00:00:00', to: RANGOS.hoy.to }, '"from"'],
+            ['/api/schedule/history/export', { from: RANGOS.hoy.from, to: '2026-10-28T00:00:00' }, '"to"'],
+        ];
+        for (const [ruta, params, campo] of casos) {
+            const res = await request(server).get(conParametros(ruta, params));
+            expect(res.status).toBe(400);
+            expect(res.body.success).toBe(false);
+            expect(res.body.summary).toBe('Validation failed');
+            expect(res.body.errors[0]).toContain('timezone');
+            expect(res.body.errors[0]).toContain(campo);
+        }
     });
 });
