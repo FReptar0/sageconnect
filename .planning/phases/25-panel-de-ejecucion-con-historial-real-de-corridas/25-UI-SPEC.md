@@ -531,7 +531,7 @@ Precedencia, de arriba abajo: **S0** hasta la primera respuesta → si la últim
 |--------|--------|-------|---------------|-----------|-------|---------------------|--------|----------------|
 | S0 Consultando | Antes de la primera respuesta de estado | `#94A3B8` | «Consultando el estado…» | (vacío) | «Ejecutar proceso ahora», habilitado (fail-safe) | «Corre los mismos {M} pasos que la ejecución automática.» | No | `M` segmentos «Sin datos» |
 | S1 Listo | Sin operación en curso; el último registro es correcto o no hay registros | `#16A34A` | «Listo para ejecutar» | «Última ejecución {inicio} · {origen} · correcta en {duración}» o «Todavía no hay ejecuciones registradas.» | «Ejecutar proceso ahora» | «Corre los mismos {M} pasos que la ejecución automática.» | No | Pasos del último registro |
-| S1a Leyendo resultado | Termina la operación observada y su registro aún no llega (normalmente menos de un segundo) | `#94A3B8` | «Listo para ejecutar» | «Leyendo el resultado de la última ejecución…»; si la lectura falla, «No se pudo leer el resultado de la última ejecución.» | «Ejecutar proceso ahora», habilitado | igual que S1 | No | Última foto en vivo, sin animar |
+| S1a Leyendo resultado | Termina la operación observada y su registro aún no llega (normalmente menos de un segundo) | `#94A3B8` | «Listo para ejecutar» | «Leyendo el resultado de la última ejecución…»; si la lectura falla, «No se pudo leer el resultado de la última ejecución.» | «Ejecutar proceso ahora», habilitado | igual que S1 | No | Última foto en vivo, sin animar; la foto congelada lleva «Datos de las {HH:mm:ss}» (la hora de esa foto) en el resumen de la barra (cierre de huecos 25-18, WR-52 de 25-REVIEW.md) |
 | S2 Sincronizando | Operación en curso; el paso abierto no es `startChildProcess` | `#2563EB` con pulso | «Sincronizando · paso {n} de {M}» | «Operación {op8} · {origen en curso} · {inicio} · lleva {transcurrido}» | «Sincronizando…», deshabilitado | «El botón se habilita cuando termine.» | No | En vivo |
 | S3 Importando | Operación en curso; el último paso sin `finishedAt` es `startChildProcess` (D-21) | `#2563EB` con pulso | «Importando a Sage» | igual que S2 | «Importando a Sage…», deshabilitado | «El botón se habilita cuando termine.» | No | En vivo |
 | S4 Con error | Sin operación en curso; el registro terminado más reciente tiene `success: false` | `#DC2626` | «La última ejecución terminó con error» | «Operación {op8} · {origen} · {inicio} · duró {duración}» | «Ejecutar de nuevo» | «O espera la automática de las {HH:mm}.»; sin próxima, «O espera la próxima ejecución automática.» | Sí | Pasos del último registro |
@@ -559,7 +559,7 @@ Precedencia, de arriba abajo: **S0** hasta la primera respuesta → si la últim
 ### Inicio, fin y avisos (D-05, D-06, REQ-12)
 
 - El panel recuerda el `operationId` en curso visto en la última consulta exitosa. **Fin observado:** la consulta siguiente ya no trae esa operación (o trae otra). **Inicio observado:** aparece un `operationId` nuevo.
-- Al observar un fin: se pide el registro de esa operación (`GET /api/schedule/history/:operationId`), se pasa a S1a y luego a S1 o S4, y se recargan historial, resumen, última correcta, último error y próxima automática.
+- Al observar un fin: se pide el registro de esa operación (`GET /api/schedule/history/:operationId`), se pasa a S1a y luego a S1 o S4, y se recargan historial, resumen, última correcta, último error y próxima automática. El registro de la última ejecución tiene un solo escritor, con versión: una lectura que llega después de otra más nueva se descarta, y nunca se acepta un registro que empezó antes del que ya se muestra (cierre de huecos 25-18, WR-51 de 25-REVIEW.md). Un 404 del registro significa que la ejecución no quedó registrada (se interrumpió, por ejemplo por un reinicio del servicio) y no es una falla de lectura: la tarjeta vuelve al último registro del historial. Cuando el resumen confirma que el último registro es el que ya se muestra, se limpia la falla de lectura; y si falla el resumen y todavía no hay último registro, la tarjeta dice «No se pudo leer el resultado de la última ejecución.» (cierre de huecos 25-18, WR-52 de 25-REVIEW.md).
 - Reglas de aviso:
 
 | Evento | Aviso |
@@ -568,7 +568,8 @@ Precedencia, de arriba abajo: **S0** hasta la primera respuesta → si la últim
 | Fin observado de una ejecución con origen `manual`, sin errores | Éxito «Ejecución terminada sin errores» (se cierra a los 6 s) |
 | Fin observado de cualquier ejecución con `success: false` (botón, automática o sin origen) | Error «La ejecución terminó con error» (se queda hasta cerrarlo) |
 | Fin observado de una automática (o sin origen) sin errores | **Ninguno**; solo se actualiza el panel |
-| Fin observado de una `manual` cuyo registro no se puede leer | Información «La ejecución terminó» |
+| Fin observado de una `manual` cuyo registro no se puede leer (red o error del servidor; cierre de huecos 25-18, WR-52 de 25-REVIEW.md) | Información «La ejecución terminó» |
+| Fin observado de una `manual` que el servicio dice que no existe (404) | Error «La ejecución no terminó» (se queda hasta cerrarlo; cierre de huecos 25-18, WR-52 de 25-REVIEW.md) |
 | Clic con 409 | Información «Ya hay una ejecución en curso» (D-06) |
 
 - Una ejecución que empieza y termina entre dos consultas (por ejemplo, un ciclo omitido en milisegundos) no produce aviso: aparece en el historial en la siguiente recarga.
@@ -790,6 +791,7 @@ En la fila de detalle, bajo el motivo largo y solo si es distinto, va «Mensaje 
 | Termina una del botón sin errores | Éxito | «Ejecución terminada sin errores» | «Operación {op8} · {correctos} de {M} pasos en {duración}.» | Solo, a los 6 s |
 | Termina cualquiera con error | Error | «La ejecución terminó con error» | «Operación {op8} · {Nombre}: {motivo largo}.» (varias empresas: «{Nombre} ({empresa})»; sin paso: «Operación {op8} · No corrió ningún paso: {motivo}.»; con más errores: « Hay {k} más en el historial.») | Al cerrarlo |
 | Termina una del botón y no se lee su registro | Información | «La ejecución terminó» | «Operación {op8}. Revisa su resultado en el historial.» | Solo, a los 6 s |
+| Termina una del botón y el servicio dice que no existe (404) (cierre de huecos 25-18, WR-52 de 25-REVIEW.md) | Error | «La ejecución no terminó» | «Operación {op8}. Se interrumpió antes de terminar, por ejemplo por un reinicio del servicio, y no quedó en el historial.» | Al cerrarlo |
 | Falla Exportar CSV | Error | «No se pudo exportar el CSV» | 503: el mensaje del servidor; otro caso: «No hubo respuesta del servidor. Inténtalo de nuevo en unos segundos.» | Al cerrarlo |
 
 ### CSV (lo genera el servidor, D-16)
