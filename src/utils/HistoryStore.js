@@ -9,7 +9,9 @@
  * - loadHistoryFile: nunca lanza. Separa la E/S del contenido (25-14, WR-02):
  *   'io-error', con el code del sistema, cuando el archivo existe pero no se
  *   pudo consultar ni leer (otro programa lo tiene abierto, permisos);
- *   'unreadable' y 'too-large' cuando el contenido no sirve.
+ *   'unreadable' y 'too-large' cuando el contenido no sirve. ENOENT por
+ *   carrera → missing (25-20, WR-101): un archivo que se borra entre
+ *   existsSync y el stat o la lectura es lo mismo que no tener archivo.
  * - saveHistoryFile: escribe con writeHistoryFileAtomically y deja propagar el
  *   error a quien la llama (OperationManager lo atrapa).
  * - writeHistoryFileAtomically: escritor propio del historial (temporal + fsync
@@ -164,8 +166,15 @@ function pruneHistory(records, nowMs) {
     return capHistory(kept);
 }
 
-/** Resultado de un error de E/S: el único que lleva code (25-14, WR-02). */
+/**
+ * Resultado de un error de E/S: el único que lleva code (25-14, WR-02).
+ * ENOENT por carrera → missing (25-20, WR-101): el archivo se borró entre existsSync y
+ * el stat o la lectura; no hay nada que proteger, así que sale como missing y sin code.
+ */
 function ioErrorResult(err) {
+    if (err && err.code === 'ENOENT') {
+        return { status: 'missing', records: [], dropped: 0 };
+    }
     return { status: 'io-error', code: (err && err.code) || null, records: [], dropped: 0 };
 }
 
@@ -173,7 +182,9 @@ function ioErrorResult(err) {
  * Lee el archivo del historial. Nunca lanza.
  * 'io-error' (con su code) si el archivo existe pero la consulta de su tamaño o la
  * lectura fallan: otro programa lo tiene abierto (EBUSY, EPERM) o faltan permisos
- * (EACCES). 'too-large' (sin leer el contenido) y 'unreadable' (no es JSON o no
+ * (EACCES). ENOENT por carrera → missing (25-20, WR-101): si el archivo desaparece
+ * entre existsSync y el stat o la lectura, el resultado es el mismo que sin archivo.
+ * 'too-large' (sin leer el contenido) y 'unreadable' (no es JSON o no
  * trae un arreglo records) no llevan code.
  * @returns {{ status: 'loaded'|'missing'|'unreadable'|'too-large'|'io-error', code?: string|null, records: Array, dropped: number }}
  */

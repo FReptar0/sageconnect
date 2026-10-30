@@ -272,6 +272,14 @@ class OperationManager extends EventEmitter {
      * solo memoria con tope de 2,000. Después de initHistory(): 7 días y tope de 2,000,
      * persistido bajo LOG_PATH; si la escritura falla, warn y el registro queda en memoria.
      *
+     * Si initHistory() dejó el historial solo en memoria con una ruta pendiente
+     * (_pendingHistoryFile; 25-20, WR-101), cada registro vuelve a intentar con el archivo
+     * antes de guardar, sin temporizadores: si ya se puede leer (o ya no existe), lo junta
+     * con lo que hay en memoria y vuelve a guardar en él; si su contenido no sirve pero ya
+     * se puede apartar, lo aparta a <archivo>.ilegible y sigue en un archivo nuevo; si
+     * tampoco, sigue pendiente, sin tocar el archivo y sin línea. Al recuperarse deja una
+     * sola línea [HISTORY] recuperado (info si cargó o no había archivo; warn si lo apartó).
+     *
      * @param {Object} record - { taskId, operationId, startedAt, finishedAt, success, errors, summary }
      */
     addHistory(record) {
@@ -285,6 +293,33 @@ class OperationManager extends EventEmitter {
             }
             this.history.push(entry);
             this.history = this._historyActive ? pruneHistory(this.history, Date.now()) : capHistory(this.history);
+            // WR-101 (25-20): solo-memoria se reintenta aquí, en cada registro, sin temporizadores.
+            // Solo se vuelve a escribir después de leer el archivo (y mezclarlo) o de apartarlo.
+            if (!this._historyFile && this._pendingHistoryFile) {
+                const ruta = this._pendingHistoryFile;
+                const loaded = loadHistoryFile(ruta, Date.now());
+                if (loaded.status === 'loaded' || loaded.status === 'missing') {
+                    // Lo leído es más viejo que lo de memoria: va primero.
+                    this.history = pruneHistory([...loaded.records, ...this.history], Date.now());
+                    this._historyFile = ruta;
+                    if (loaded.status === 'loaded') {
+                        this._log('info', `[HISTORY] recuperado path=${ruta} registros=${loaded.records.length} descartados=${loaded.dropped}`);
+                    } else {
+                        this._log('info', `[HISTORY] recuperado path=${ruta} sin archivo previo`);
+                    }
+                } else {
+                    // Misma tabla de motivos que initHistory, repetida aquí a propósito (25-20).
+                    let motivo = 'ilegible';
+                    if (loaded.status === 'too-large') motivo = 'demasiado-grande';
+                    else if (loaded.status === 'io-error') motivo = 'error-de-lectura';
+                    const apartado = setAsideHistoryFile(ruta);
+                    if (apartado.moved) {
+                        this._historyFile = ruta;
+                        this._log('warn', `[HISTORY] recuperado path=${ruta} motivo=${motivo} code=${loaded.code || '-'} apartado=${apartado.target}`);
+                    }
+                }
+                if (this._historyFile) this._pendingHistoryFile = null;
+            }
             if (this._historyFile) {
                 try {
                     saveHistoryFile(this._historyFile, this.history);
@@ -308,11 +343,18 @@ class OperationManager extends EventEmitter {
      * leerlo (error-de-lectura, con su code), se aparta a <archivo>.ilegible —una sola
      * copia; la siguiente la reemplaza— y el historial empieza vacío en un archivo nuevo.
      * Si tampoco se puede apartar, _historyFile queda en null: el historial vive solo en
-     * memoria y el archivo no se toca hasta el siguiente arranque. En los dos casos sale
-     * una sola línea warn [HISTORY] load-failed con el motivo, el code y el destino
-     * (apartado=<ruta> o solo-memoria). El catch externo también deja solo memoria.
+     * memoria y el archivo no se toca mientras no se pueda leer ni apartar. En los dos
+     * casos sale una sola línea warn [HISTORY] load-failed con el motivo, el code y el
+     * destino (apartado=<ruta> o solo-memoria). El catch externo también deja solo memoria.
+     *
+     * Ruta pendiente (25-20, WR-101): en solo-memoria, y en el catch externo si la ruta ya
+     * se había calculado, la ruta queda en _pendingHistoryFile y addHistory la reintenta en
+     * cada registro, sin temporizadores. Se asigna aquí y no en el constructor, que queda
+     * fuera del alcance de este cambio: hasta initHistory() vale undefined, que addHistory
+     * trata igual que null. _reset() la limpia.
      */
     initHistory() {
+        let ruta = null;
         try {
             if (this._historyActive) return;
             this._historyActive = true;
@@ -321,7 +363,8 @@ class OperationManager extends EventEmitter {
                 this.history = pruneHistory(this.history, Date.now());
                 return;
             }
-            this._historyFile = path.join(config.paths.logs, HISTORY_FILE_NAME);
+            ruta = path.join(config.paths.logs, HISTORY_FILE_NAME);
+            this._historyFile = ruta;
             const loaded = loadHistoryFile(this._historyFile, Date.now());
             this.history = pruneHistory([...loaded.records, ...this.history], Date.now());
             if (loaded.status === 'loaded') {
@@ -340,7 +383,6 @@ class OperationManager extends EventEmitter {
                 let motivo = 'ilegible';
                 if (loaded.status === 'too-large') motivo = 'demasiado-grande';
                 else if (loaded.status === 'io-error') motivo = 'error-de-lectura';
-                const ruta = this._historyFile;
                 const code = loaded.code || '-';
                 const apartado = setAsideHistoryFile(ruta);
                 if (apartado.moved) {
@@ -348,11 +390,13 @@ class OperationManager extends EventEmitter {
                 } else {
                     // Solo memoria: nunca se escribe encima de lo que no se leyó.
                     this._historyFile = null;
+                    this._pendingHistoryFile = ruta;
                     this._log('warn', `[HISTORY] load-failed path=${ruta} motivo=${motivo} code=${code} solo-memoria code-apartar=${apartado.code || '-'}; el archivo no se toca; historial vacío`);
                 }
             }
         } catch (err) {
             this._historyFile = null;
+            this._pendingHistoryFile = ruta;
             this._log('warn', `[HISTORY] load-failed err=${err && err.message}; historial solo en memoria`);
         }
     }
@@ -385,6 +429,7 @@ class OperationManager extends EventEmitter {
         this.history = [];
         this._releasedSteps.clear();
         this._historyFile = null;
+        this._pendingHistoryFile = null;
         this._historyActive = false;
         this.removeAllListeners();
     }
