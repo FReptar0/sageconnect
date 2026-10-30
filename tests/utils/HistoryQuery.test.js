@@ -319,8 +319,8 @@ describe('HistoryQuery — ids de empresa y textos de error', () => {
         expect(HQ.replaceTenantIds(null, TENANTS)).toBeNull();
         expect(HQ.replaceTenantIds(5, TENANTS)).toBe(5);
         expect(HQ.replaceTenantIds('tenant=T1', 'no-arreglo')).toBe('tenant=T1');
-        expect(HQ.replaceTenantIds('tenant=T1', [{ id: 'T1' }])).toBe('tenant=T1');
-        expect(HQ.replaceTenantIds('tenant=T1', [{ id: 'T1', database: '' }])).toBe('tenant=T1');
+        expect(HQ.replaceTenantIds('tenant=T1', [{ id: 'T1' }])).toBe('tenant=empresa 1');
+        expect(HQ.replaceTenantIds('tenant=T1', [{ id: 'T1', database: '' }])).toBe('tenant=empresa 1');
         expect(HQ.replaceTenantIds('a.b T1', [{ id: 'a.b', database: 'X$&' }, { id: 'T1', database: 'COPDAT' }]))
             .toBe('X$& COPDAT');
     });
@@ -337,6 +337,51 @@ describe('HistoryQuery — ids de empresa y textos de error', () => {
         expect(HQ.companyOf('tnt-portal-7f3a', TENANTS)).toBe('COPDAT');
         expect(HQ.companyOf('zzz', TENANTS)).toBeNull();
         expect(HQ.companyOf('T1', null)).toBeNull();
+    });
+
+    // 25-15 (IN-02): una empresa configurada con database vacía nunca deja su id en un
+    // texto; aparece como «empresa N», su posición en la configuración.
+    test('Q-23 (IN-02): una empresa sin base aparece como «empresa N» en textos, compacto y CSV', () => {
+        const T = [{ id: 'tnt-a', database: 'COPDAT' }, { id: 'tnt-b', database: '' }];
+        const sentinel = 'Step timeout after 5m — step=downloadCFDI tenant=tnt-b';
+        expect(HQ.replaceTenantIds(sentinel, T)).toBe('Step timeout after 5m — step=downloadCFDI tenant=empresa 2');
+        expect(HQ.replaceTenantIds('tnt-a y tnt-b', T)).toBe('COPDAT y empresa 2');
+        expect(HQ.stepErrorText('downloadCFDI', sentinel, 'tnt-b', T))
+            .toBe('downloadCFDI: Step timeout after 5m — step=downloadCFDI tenant=empresa 2');
+        expect(HQ.companyOf('tnt-b', T)).toBeNull();
+
+        // Registro fallido cuyo paso es de tnt-b, con los textos crudos.
+        const inicio = AHORA_FIJO - 2 * 60 * 60 * 1000;
+        const rec = {
+            taskId: 'background-cycle',
+            operationId: 'op-q23',
+            startedAt: new Date(inicio).toISOString(),
+            finishedAt: new Date(inicio + 60000).toISOString(),
+            success: false,
+            errors: [`downloadCFDI: ${sentinel}`],
+            summary: 'Background cycle failed',
+            source: 'cron',
+            steps: [{
+                step: 'downloadCFDI',
+                tenant: 'tnt-b',
+                startedAt: new Date(inicio).toISOString(),
+                finishedAt: new Date(inicio + 60000).toISOString(),
+                error: sentinel,
+            }],
+        };
+        const compacto = HQ.toCompactRecord(rec, T);
+        expect(JSON.stringify(compacto)).not.toContain('tnt-b');
+        expect(compacto.failedReason).toBe('Step timeout after 5m — step=downloadCFDI tenant=empresa 2');
+        expect(compacto.failedCompany).toBeNull();
+        const csv = HQ.historyToCsv([rec], {}, AHORA_FIJO, T);
+        expect(csv).not.toContain('tnt-b');
+        expect(csv).toContain('tenant=empresa 2');
+    });
+
+    test('Q-24 (IN-02): el registro compacto devuelve summary sin ids', () => {
+        const c = HQ.toCompactRecord({ ...registroReq2(), summary: 'Failed after 1ms: x tenant=T1' }, T1);
+        expect(c.summary).toBe('Failed after 1ms: x tenant=COPDAT');
+        expect(HQ.toCompactRecord({ ...registroReq2(), summary: undefined }, T1).summary).toBeUndefined();
     });
 });
 

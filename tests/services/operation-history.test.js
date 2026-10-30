@@ -503,3 +503,100 @@ describe('Historial - archivo que no se pudo leer (WR-02)', () => {
         expect(fs.readFileSync(APARTADO, 'utf8')).toBe('malo-2');
     });
 });
+
+describe('Historial - ejecución que siguió después de soltar el candado (WR-01, mitigación) y summary (IN-02)', () => {
+    // 25-15. El texto va literal a propósito: es lo que ve el operador.
+    const INCOMPLETA = 'Pasos incompletos: la ejecución siguió después de soltar el candado';
+
+    // El listener de lock:timeout de H-05: CronScheduler agrega este registro de forma síncrona.
+    function escucharCorte() {
+        operationManager.on('lock:timeout', ({ operationType, operationId, startedAt }) => {
+            operationManager.addHistory({
+                taskId: operationType,
+                operationId,
+                startedAt,
+                finishedAt: new Date().toISOString(),
+                success: false,
+                errors: ['Timeout'],
+                summary: 'Timeout',
+                stuckOnStep: 'downloadCFDI',
+                stuckOnTenant: 'T1',
+            });
+        });
+    }
+
+    test('H-25 (auto-release, sin clic): el registro final de la ejecución cortada no queda correcto', () => {
+        jest.useFakeTimers();
+        escucharCorte();
+        operationManager.acquireLock('background-cycle', 'op-A', { source: 'cron' });
+        corrida('op-A', [['buildProviders', 'T1']]);
+        operationManager.startStep('background-cycle', 'downloadCFDI', 'T1');
+        jest.advanceTimersByTime(config.schedule.lockTimeoutMs);
+        expect(operationManager.isLocked('background-cycle')).toBe(false);
+
+        // Continuación fantasma: sin slot, startStep, endStep y releaseLock no hacen nada.
+        operationManager.endStep('background-cycle', 'downloadCFDI', 'T1');
+        operationManager.startStep('background-cycle', 'checkPayments', 'T1');
+        operationManager.endStep('background-cycle', 'checkPayments', 'T1', { error: 'Request failed with status code 500' });
+        operationManager.releaseLock('background-cycle');
+        operationManager.addHistory(registro('op-A'));
+
+        const recs = operationManager.getHistory().filter((r) => r.operationId === 'op-A');
+        expect(recs).toHaveLength(2);
+        const [corte, final] = recs;
+        // El del corte, igual que hoy (H-05).
+        expect(corte.success).toBe(false);
+        expect(corte.errors).toEqual(['Timeout']);
+        expect(corte).not.toHaveProperty('source');
+        expect(corte.steps).toHaveLength(2);
+        expect(corte.stuckOnStep).toBe('downloadCFDI');
+        // El final ya no puede quedar correcto.
+        expect(final.success).toBe(false);
+        expect(final.errors).toEqual([INCOMPLETA]);
+        expect(final.steps).toHaveLength(2);
+        expect(final.steps[1]).toMatchObject({ step: 'downloadCFDI', finishedAt: null, error: null });
+        expect(final.source).toBe('cron');
+    });
+
+    test('H-26 (liberación forzada, sin clic): el registro final de la ejecución liberada no queda correcto', () => {
+        operationManager.acquireLock('background-cycle', 'op-F', { source: 'manual' });
+        corrida('op-F', [['buildProviders', 'T1']]);
+        operationManager.startStep('background-cycle', 'downloadCFDI', 'T1');
+        // Como la ruta de liberación forzada: suelta el candado y registra ManualForceRelease.
+        operationManager.releaseLock('background-cycle');
+        operationManager.addHistory(registro('op-F', {
+            success: false,
+            errors: ['ManualForceRelease'],
+            summary: 'Lock forzado manualmente por operador',
+            stuckOnStep: 'downloadCFDI',
+            stuckOnTenant: 'T1',
+        }));
+        // La ejecución sigue y termina; su paso ya no se registra.
+        operationManager.endStep('background-cycle', 'downloadCFDI', 'T1');
+        operationManager.addHistory(registro('op-F'));
+
+        const recs = operationManager.getHistory().filter((r) => r.operationId === 'op-F');
+        expect(recs).toHaveLength(2);
+        expect(recs[0].errors).toEqual(['ManualForceRelease']);
+        expect(recs[0]).not.toHaveProperty('source');
+        expect(recs[1].success).toBe(false);
+        expect(recs[1].errors).toEqual([INCOMPLETA]);
+        expect(recs[1].steps).toHaveLength(2);
+        expect(recs[1].source).toBe('manual');
+    });
+
+    test('H-27 (IN-02): el summary se guarda con la base y sin el id de empresa', () => {
+        operationManager.acquireLock('background-cycle', 'op-s', { source: 'cron' });
+        corrida('op-s', [['downloadCFDI', 'T1', 'x tenant=T1']]);
+        operationManager.releaseLock('background-cycle');
+        operationManager.addHistory(registro('op-s', {
+            success: false,
+            errors: ['x tenant=T1'],
+            summary: 'Failed after 10ms: x tenant=T1',
+        }));
+
+        const [rec] = operationManager.getHistory();
+        expect(rec.summary).toBe('Failed after 10ms: x tenant=COPDAT');
+        expect(JSON.stringify(operationManager.getHistory())).not.toContain('tenant=T1');
+    });
+});

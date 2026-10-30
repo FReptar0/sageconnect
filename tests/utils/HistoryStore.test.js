@@ -244,6 +244,88 @@ describe('HistoryStore - enrichHistoryRecord', () => {
         expect(sinPasos.errors).toEqual(['falló tenant=COPDAT']);
         expect(sinPasos.failedReason).toBe('x tenant=COPDAT');
     });
+
+    // 25-15 (WR-01, mitigación): la foto de una operación ya soltada (fromSnapshot) con
+    // algún paso abierto nunca da una ejecución correcta. El texto va literal a propósito.
+    test('S-18 (WR-01): una foto con un paso abierto deja success false y el texto de incompleta', () => {
+        const abierto = { ...paso('downloadCFDI', 'T1'), finishedAt: null };
+        const found = { stepProgress: [paso('buildProviders', 'T1'), abierto], source: 'cron', fromSnapshot: true };
+        const out = enrichHistoryRecord(registro({ success: true, errors: [] }), found, TENANTS);
+        expect(out.success).toBe(false);
+        expect(out.errors).toEqual(['Pasos incompletos: la ejecución siguió después de soltar el candado']);
+        expect(out.steps).toHaveLength(2);
+        expect(out.steps[1]).toMatchObject({ step: 'downloadCFDI', finishedAt: null, error: null });
+        expect(out.source).toBe('cron');
+
+        // Un paso sin la llave finishedAt también cuenta como abierto.
+        const sinFin = paso('downloadCFDI', 'T1');
+        delete sinFin.finishedAt;
+        const ausente = enrichHistoryRecord(
+            registro({ success: true, errors: [] }),
+            { stepProgress: [paso('buildProviders', 'T1'), sinFin], source: 'cron', fromSnapshot: true },
+            TENANTS
+        );
+        expect(ausente.success).toBe(false);
+        expect(ausente.errors).toEqual(['Pasos incompletos: la ejecución siguió después de soltar el candado']);
+
+        // El texto va al final, después de los errores de los pasos y de los originales.
+        const conError = enrichHistoryRecord(
+            registro({ success: false, errors: ['otro'] }),
+            { stepProgress: [paso('buildProviders', 'T1', 'falló'), abierto], source: 'cron', fromSnapshot: true },
+            TENANTS
+        );
+        expect(conError.errors).toEqual([
+            'buildProviders (COPDAT): falló',
+            'otro',
+            'Pasos incompletos: la ejecución siguió después de soltar el candado',
+        ]);
+    });
+
+    test('S-19 (sin cambio): sin pasos abiertos, o con el slot vivo (sin fromSnapshot), sigue correcta', () => {
+        const cerrada = enrichHistoryRecord(
+            registro({ success: true, errors: [] }),
+            { stepProgress: [paso('buildProviders', 'T1'), paso('downloadCFDI', 'T1')], source: 'cron', fromSnapshot: true },
+            TENANTS
+        );
+        expect(cerrada.success).toBe(true);
+        expect(cerrada.errors).toEqual([]);
+
+        const abierto = { ...paso('downloadCFDI', 'T1'), finishedAt: null };
+        const vivo = enrichHistoryRecord(
+            registro({ success: true, errors: [] }),
+            { stepProgress: [paso('buildProviders', 'T1'), abierto], source: 'cron' },
+            TENANTS
+        );
+        expect(vivo.success).toBe(true);
+        expect(vivo.errors).toEqual([]);
+    });
+
+    test('S-20 (sin cambio): con errors exactamente [Timeout] o [ManualForceRelease] no se agrega el texto', () => {
+        const abierto = { ...paso('downloadCFDI', 'T1'), finishedAt: null };
+        for (const code of ['Timeout', 'ManualForceRelease']) {
+            const found = { stepProgress: [paso('buildProviders', 'T1'), abierto], source: 'cron', fromSnapshot: true };
+            const out = enrichHistoryRecord(registro({ success: false, errors: [code] }), found, TENANTS);
+            expect(out.errors).toEqual([code]);
+            expect(out.success).toBe(false);
+            expect(out).not.toHaveProperty('source');
+        }
+    });
+
+    test('S-21 (IN-02): summary se guarda sin ids y recortado a 500, con o sin pasos; sin summary no gana la llave', () => {
+        const largo = 'Failed after 10ms: x tenant=T1 ' + 'z'.repeat(600);
+        const conPasos = { stepProgress: [paso('buildProviders', 'T1')], source: 'cron' };
+        for (const found of [null, conPasos]) {
+            const out = enrichHistoryRecord(registro({ summary: largo }), found, TENANTS);
+            expect(out.summary).toContain('tenant=COPDAT');
+            expect(out.summary).not.toContain('tenant=T1');
+            expect(out.summary).toHaveLength(500);
+        }
+        const sinSummary = registro();
+        delete sinSummary.summary;
+        for (const found of [null, conPasos]) {
+            expect(enrichHistoryRecord(sinSummary, found, TENANTS)).not.toHaveProperty('summary');
+        }
+    });
 });
 
 describe('HistoryStore - poda y tope', () => {
