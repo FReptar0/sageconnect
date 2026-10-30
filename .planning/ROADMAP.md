@@ -334,7 +334,7 @@ Plans:
 | 22. Botones ejecucion x tarea | v2.4      | 0/4            | Planned  | —          |
 | 23. Boton invoca importador   | v2.4      | 4/4            | Complete | 2026-09-07 |
 | 24. Paginar descarga CFDIs    | v2.4      | 4/4            | Complete | 2026-10-16 |
-| 25. Panel de ejecucion       | v2.4      | 15/19 | In Progress|  |
+| 25. Panel de ejecucion       | v2.4      | 16/19 | In Progress|  |
 
 ### Phase 25: Panel de ejecucion con historial real de corridas
 
@@ -342,7 +342,7 @@ Plans:
 **Goal:** La página del botón (`/ejecucion.html`) pasa a ser un panel que muestra el estado real de cada ejecución —pasos en vivo, resultado correcto o con error según sus pasos, origen botón o automática— con un historial de 7 días que sobrevive a los reinicios del servicio, sin tocar la base de datos.
 **Requirements:** [REQ-25-01, REQ-25-02, REQ-25-03, REQ-25-04, REQ-25-05, REQ-25-06, REQ-25-07, REQ-25-08, REQ-25-09, REQ-25-10, REQ-25-11, REQ-25-12] (detalle en `25-SPEC.md`)
 **Depends on:** Phase 24
-**Plans:** 15/19 plans executed
+**Plans:** 16/19 plans executed
 
 Plans:
 **Wave 1**
@@ -375,7 +375,7 @@ Plans:
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [x] 25-15-PLAN.md — WR-01 (mitigación) e IN-02: ejecución incompleta tras soltar el candado, summary sin ids y «empresa N»; D-25-03 para el arreglo estructural [wave 8]
-- [ ] 25-18-PLAN.md — WR-51 y WR-52: un solo escritor del último registro, 404 como ejecución sin registro y foto congelada en S1a [wave 8]
+- [x] 25-18-PLAN.md — WR-51 y WR-52: un solo escritor del último registro, 404 como ejecución sin registro y foto congelada en S1a [wave 8]
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 25-16-PLAN.md — IN-03 e IN-01: from/to con zona obligatoria y CORS solo para el mismo origen (registrado en CONCERNS) [wave 9]
