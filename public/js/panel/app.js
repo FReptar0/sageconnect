@@ -75,7 +75,9 @@ export function App() {
         if (a) agregar(a);
         L.resumen(); L.programa(); L.datos();
     };
+    // IN-101: con la pestaña oculta no sale ninguna consulta, tampoco la repetición pendiente de unaALaVez.
     const tick = async () => {
+        if (document.hidden) return;
         const n = ++r.q, x = await pide('/api/operations/status', 'estado');
         if (n < r.h) return;
         r.h = n;
