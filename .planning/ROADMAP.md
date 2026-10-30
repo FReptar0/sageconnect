@@ -334,7 +334,7 @@ Plans:
 | 22. Botones ejecucion x tarea | v2.4      | 0/4            | Planned  | —          |
 | 23. Boton invoca importador   | v2.4      | 4/4            | Complete | 2026-09-07 |
 | 24. Paginar descarga CFDIs    | v2.4      | 4/4            | Complete | 2026-10-16 |
-| 25. Panel de ejecucion       | v2.4      | 19/23 | In Progress|  |
+| 25. Panel de ejecucion       | v2.4      | 20/23 | In Progress|  |
 
 ### Phase 25: Panel de ejecucion con historial real de corridas
 
@@ -342,7 +342,7 @@ Plans:
 **Goal:** La página del botón (`/ejecucion.html`) pasa a ser un panel que muestra el estado real de cada ejecución —pasos en vivo, resultado correcto o con error según sus pasos, origen botón o automática— con un historial de 7 días que sobrevive a los reinicios del servicio, sin tocar la base de datos.
 **Requirements:** [REQ-25-01, REQ-25-02, REQ-25-03, REQ-25-04, REQ-25-05, REQ-25-06, REQ-25-07, REQ-25-08, REQ-25-09, REQ-25-10, REQ-25-11, REQ-25-12] (detalle en `25-SPEC.md`)
 **Depends on:** Phase 24
-**Plans:** 19/23 plans executed
+**Plans:** 20/23 plans executed
 
 Plans:
 **Wave 1**
@@ -383,7 +383,7 @@ Plans:
 
 **Wave 10** *(blocked on Wave 9 completion; segunda ronda de cierre de huecos, re-revisión `61a610c`)*
 - [x] 25-20-PLAN.md — WR-101 e IN-102: solo-memoria se recupera en el siguiente registro sin reiniciar, el ENOENT por carrera es missing, y el residual de DNS rebinding queda en CONCERNS [wave 10]
-- [ ] 25-21-PLAN.md — IN-101: con la pestaña oculta no sale ninguna consulta, tampoco la repetición pendiente; escenario de humo oculta-tras-clic [wave 10]
+- [x] 25-21-PLAN.md — IN-101: con la pestaña oculta no sale ninguna consulta, tampoco la repetición pendiente; escenario de humo oculta-tras-clic [wave 10]
 
 **Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 25-22-PLAN.md — WR-102: el registro cortado muestra «—» después del corte y una sola frase en la franja; en un corte entre pasos, «Después del paso N de T, …»; «pasos sin registrar» en el catálogo (decisiones de Yahir del 2026-10-30); sin «Mensaje del servicio» para los cortes (orquestador) y resumen sin duración (revisor de planes); UI-SPEC primero [wave 11]
