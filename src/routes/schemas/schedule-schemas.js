@@ -42,15 +42,22 @@ const forceReleaseBodySchema = Joi.object({
 // GET /schedule/history (query) — fase 25, D-15
 // Todo es opcional y SIN valores por omisión: si Joi pusiera `page` por omisión,
 // una petición sin parámetros dejaría de verse vacía y perdería la forma de
-// siempre (las últimas 24 h). Las fechas son ISO (las calcula el panel en hora
-// de México); si viene `from`, `to` tiene que ser posterior. Listas cerradas
-// para origin y result, y topes para page y pageSize (T-25-27).
+// siempre (las últimas 24 h). Las fechas son ISO 8601 con zona explícita (Z o
+// ±hh:mm), porque sin zona Joi las interpreta con la zona del equipo y la misma
+// consulta daría otras filas en un servidor en UTC (IN-03, D-17); el panel
+// siempre manda toISOString(). Si viene `from`, `to` tiene que ser posterior (el
+// `then` no repite la regla de zona: Joi la evaluaría dos veces). Listas
+// cerradas para origin y result, y topes para page y pageSize (T-25-27).
 // ---------------------------------------------------------------------------
+const fechaConZona = Joi.date().iso().custom((value, helpers) => (
+    /(?:Z|[+-]\d{2}:?\d{2})$/.test(String(helpers.original)) ? value : helpers.error('any.invalid')
+)).messages({ 'any.invalid': '{{#label}} must include a timezone (Z or +hh:mm)' });
+
 const historyQuerySchema = Joi.object({
-    from: Joi.date().iso(),
-    to: Joi.date().iso().when('from', {
+    from: fechaConZona,
+    to: fechaConZona.when('from', {
         is: Joi.exist(),
-        then: Joi.date().iso().greater(Joi.ref('from')),
+        then: Joi.date().greater(Joi.ref('from')),
     }),
     origin: Joi.string().valid('manual', 'cron'),
     result: Joi.string().valid('ok', 'error'),
@@ -60,12 +67,14 @@ const historyQuerySchema = Joi.object({
 
 // ---------------------------------------------------------------------------
 // GET /schedule/history/summary y /schedule/history/export (query) — fase 25, D-16
-// El rango es obligatorio (`to` posterior a `from`); origin y result son
-// opcionales con las mismas listas. El resumen solo usa el rango.
+// El rango es obligatorio (`to` posterior a `from`), con las mismas fechas ISO
+// 8601 con zona explícita que la consulta (sin zona, Joi las interpreta con la
+// zona del equipo; IN-03, D-17; el panel siempre manda toISOString()); origin y
+// result son opcionales con las mismas listas. El resumen solo usa el rango.
 // ---------------------------------------------------------------------------
 const historyRangeSchema = Joi.object({
-    from: Joi.date().iso().required(),
-    to: Joi.date().iso().greater(Joi.ref('from')).required(),
+    from: fechaConZona.required(),
+    to: fechaConZona.greater(Joi.ref('from')).required(),
     origin: Joi.string().valid('manual', 'cron'),
     result: Joi.string().valid('ok', 'error'),
 });
