@@ -157,6 +157,12 @@ Lesson: the always-on bug cascade was *not* the dominant cause for this specific
 - Files: `src/server.js` (CORS block only)
 - Tests: `tests/api/cors-mismo-origen.test.js` (O-01..O-04, against the real `src/server.js`) and the replica of the middleware stack in `tests/api/security.test.js`.
 - Residual: the key is still in the page for anyone who reaches port 3030 directly, by the server-side injection design described in `.planning/codebase/ARCHITECTURE.md` ("Server-Side HTML Key Injection"); that control is the network. Also, a browser client outside the repository cannot be ruled out from the code: if one appears, add its origin to an allow-list, `cors({ origin: [...] })`.
+- Residual — DNS rebinding (finding IN-102 of the re-review, recorded in plan 25-20):
+  - The server does not check the `Host` header, neither on the pages that carry the key (`serveHtmlWithKey` in `src/server.js`) nor on `/api`.
+  - A page whose domain resolves again, during the visit, to the internal IP of the server counts as same-origin for the browser: it can read `/ejecucion.html` with the key in `<meta name="x-app-key">` and call the write endpoints with it.
+  - Chromium-based browsers ask for permission before a public page reaches the local network, which stops part of this; it does not stop a page served from the internal network itself, nor an operator who accepts the prompt.
+  - Not a Phase 25 regression: it is what remains of the same threat (T-25-67).
+  - Future fix, as separate work with its own phase because it adds configuration: a middleware before `serveHtmlWithKey` and `/api` that answers 421 or 403 when `req.hostname` is not in an allow-list (for example, an `ALLOWED_HOSTS` setting with the server name, its IP and `localhost`). No code changes for now; the control today is the network.
 
 ## Performance Bottlenecks
 
