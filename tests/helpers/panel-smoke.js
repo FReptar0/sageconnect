@@ -1,5 +1,5 @@
 /**
- * Prueba de humo del panel de ejecución (fase 25, planes 25-10, 25-11 y 25-17).
+ * Prueba de humo del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17 y 25-18).
  *
  * Por cada escenario levanta la vista previa (tests/helpers/panel-preview.js) en
  * 127.0.0.1 con un puerto libre, abre la página con Chrome sin ventana
@@ -26,6 +26,13 @@
  * - Tiempo virtual propio (PRESUPUESTO): 9 s por escenario, salvo
  *   disparo-colgado, que necesita 16 s para que venza el tope de 10 s del
  *   disparo y lo cancele el tick siguiente.
+ *
+ * 25-18: detalle-lento, reinicio, detalle-falla y resumen-falla revisan el
+ * registro de la última ejecución en la tarjeta de estado: una lectura vieja del
+ * detalle que llega tarde no pisa la más nueva (WR-51); un 404 del detalle es una
+ * ejecución que no quedó en el historial, con su aviso; mientras no se lee el
+ * resultado, la barra es la última foto en vivo, congelada; y un resumen que
+ * falla no deja «Leyendo…» sin fin (WR-52).
  *
  * Salida: 0 si todos pasan, 1 si alguno falla, 3 si no encuentra Chrome.
  * Uso: node tests/helpers/panel-smoke.js [--escenario nombre] [--recursos] [--guardar-dom carpeta]
@@ -98,6 +105,13 @@ Object.assign(ESPERADOS, {
 });
 // 25-17 (WR-58): en S5 el mosaico «Servicio de Windows» dice «Sin respuesta».
 ESPERADOS['sin-conexion'].push('Sin respuesta');
+// 25-18 (WR-51, WR-52): el registro de la última ejecución en la tarjeta de estado.
+Object.assign(ESPERADOS, {
+    'detalle-lento': ['La última ejecución terminó con error', 'La ejecución terminó con error', 'Paso 2 de 8, Facturas: el portal no respondió en 30 s.'],
+    reinicio: ['Listo para ejecutar', 'Última ejecución 11:15:00', 'correcta en 2 min 00 s', 'La ejecución no terminó', 'no quedó en el historial'],
+    'detalle-falla': ['No se pudo leer el resultado de la última ejecución.', 'Datos de las', 'La ejecución terminó', 'Revisa su resultado en el historial.'],
+    'resumen-falla': ['No se pudo leer el resultado de la última ejecución.'],
+});
 
 /** Textos que deben aparecer al menos n veces. */
 const MINIMOS = { error: [['No corrió', 5]], listo: [['class="sc-despliegue"', 10]] };
@@ -111,6 +125,10 @@ const AUSENTES = {
     colgado: ['En línea', 'En ejecución · desde'],
     'disparo-colgado': ['Iniciando…'],
     'sin-conexion': ['En ejecución · desde'],
+    'detalle-lento': ['correcta en 2 min 00 s'],
+    reinicio: ['No se pudo leer el resultado de la última ejecución.', 'Revisa su resultado en el historial.'],
+    'detalle-falla': ['8 de 8 correctos'],
+    'resumen-falla': ['Leyendo el resultado de la última ejecución…'],
 };
 
 /** W-04: textos dentro de la fila desplegada (la primera terminada del escenario de error). */

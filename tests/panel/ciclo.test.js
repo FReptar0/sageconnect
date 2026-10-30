@@ -174,3 +174,41 @@ describe('ciclo.js — conTope: cada petición abre su entrada y la cierra al te
         expect(w.cuantos()).toBe(0);
     });
 });
+
+// 25-18 (WR-51, WR-52): las decisiones sobre el registro de la última ejecución, sin DOM ni temporizadores.
+// C-07: un registro anterior al que ya se muestra nunca lo reemplaza. C-08: un 404 del detalle es
+// «no existe», no una falla de lectura. C-09: qué hace la tarjeta con cada respuesta del resumen.
+describe('ciclo.js — el registro de la última ejecución (C-07 a C-09, WR-51 y WR-52)', () => {
+    const r10 = { operationId: 'a', startedAt: '2026-10-27T17:10:00Z', finishedAt: '2026-10-27T17:12:00Z' };
+    const r11 = { operationId: 'b', startedAt: '2026-10-27T17:11:00Z', finishedAt: '2026-10-27T17:13:00Z' };
+
+    test('C-07: aceptaUltimo acepta el primero y uno que empezó igual o después; nunca uno anterior, ni nulo, ni sin inicio', () => {
+        expect(c.aceptaUltimo(null, r10)).toBe(true);
+        expect(c.aceptaUltimo(r10, r11)).toBe(true);
+        expect(c.aceptaUltimo(r11, r10)).toBe(false);
+        expect(c.aceptaUltimo(r10, { ...r10, operationId: 'c', finishedAt: '2026-10-27T17:14:00Z' })).toBe(true);
+        expect(c.aceptaUltimo(r10, null)).toBe(false);
+        expect(c.aceptaUltimo(r10, { startedAt: 'x' })).toBe(false);
+    });
+
+    test('C-08: lecturaDetalle distingue el registro, el 404 (no existe) y la falla de lectura (red, 5xx o vacío)', () => {
+        const A = { operationId: 'a', summary: 'Background cycle completed' }, B = { operationId: 'a', summary: 'Manual force release' };
+        expect(c.lecturaDetalle({ ok: true, status: 200, cuerpo: { data: { executions: [A, B] } } })).toEqual({ tipo: 'registro', registros: [A, B] });
+        expect(c.lecturaDetalle({ ok: false, status: 404 })).toEqual({ tipo: 'sin-registro', registros: [] });
+        expect(c.lecturaDetalle({ ok: false, status: 0 })).toEqual({ tipo: 'fallo', registros: [] });
+        expect(c.lecturaDetalle({ ok: false, status: 500 })).toEqual({ tipo: 'fallo', registros: [] });
+        expect(c.lecturaDetalle({ ok: true, cuerpo: { data: { executions: [] } } })).toEqual({ tipo: 'fallo', registros: [] });
+    });
+
+    test('C-09: trasResumen marca la falla sin último registro, la limpia al confirmar el que se muestra y pide el detalle de otro', () => {
+        const d = latest => ({ latest, lastOk: null, lastError: null });
+        expect(c.trasResumen(null, false)).toEqual({ parche: { lecturaFallo: true }, pedir: null });
+        expect(c.trasResumen(null, undefined)).toEqual({ parche: { lecturaFallo: true }, pedir: null });
+        expect(c.trasResumen(r10, false)).toEqual({ parche: {}, pedir: null });
+        expect(c.trasResumen(r10, d(null))).toEqual({ parche: { ultimo: null, lecturaFallo: false }, pedir: null });
+        expect(c.trasResumen(r10, d({ operationId: 'a', finishedAt: r10.finishedAt }))).toEqual({ parche: { lecturaFallo: false }, pedir: null });
+        expect(c.trasResumen(r10, d({ operationId: 'b', finishedAt: r11.finishedAt }))).toEqual({ parche: {}, pedir: 'b' });
+        expect(c.trasResumen(r10, d({ operationId: 'a', finishedAt: '2026-10-27T17:15:00Z' }))).toEqual({ parche: {}, pedir: 'a' });
+        expect(c.trasResumen(null, d({ operationId: 'b', finishedAt: r11.finishedAt }))).toEqual({ parche: {}, pedir: 'b' });
+    });
+});

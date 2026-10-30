@@ -1,5 +1,5 @@
 /**
- * Vista previa local del panel de ejecución (fase 25, planes 25-10, 25-11 y 25-17).
+ * Vista previa local del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17 y 25-18).
  *
  * Servidor de pruebas con datos inventados: sirve public/ejecucion.html con una
  * llave de prueba inyectada, los módulos de /js con su MIME por extensión (como
@@ -20,6 +20,13 @@
  *   pestaña oculta o despachan un beforeunload sin descarga, y dejan su medición
  *   en <pre id="__sonda">. Las marcas se arman concatenando, así que el texto
  *   que espera la prueba de humo nunca está literal en un script.
+ * - 25-18 (WR-51, WR-52): detalle-lento usa los datos y el flujo de
+ *   termina-error y un script que entrega 8 s tarde la primera respuesta del
+ *   detalle de una ejecución (la petición termina enseguida). reinicio,
+ *   detalle-falla y resumen-falla son del lado del servidor: una operación del
+ *   botón que deja de verse sin quedar en el historial (su detalle da 404),
+ *   el flujo de termina-ok con el detalle de su operación en 500 y el resumen
+ *   de hoy en 500. Se mueven por el contador de consultas, sin temporizadores.
  * - Reloj propio anclado en AHORA_FIJO del conjunto fijo (27/10/2026 12:00 de
  *   México): lo usan meta.timestamp, health, nextRun, las operaciones simuladas
  *   y las consultas, así que la página vive siempre en ese día.
@@ -58,13 +65,19 @@ const CLAVES = CYCLE_STEPS.concat(IMPORTER_STEP);
 const PASO_BOTON = 8 * SEG;
 // Las operaciones de termina-ok y termina-error se ven en las 2 primeras consultas.
 const CONSULTAS_EN_CURSO = 2;
+const OP_TERMINA_OK = '5e7a9c1b-3d5f-4a7c-9e1b-3d5f7a9c1b3d';
+// 25-18 (WR-52): la operación del botón de reinicio, que nunca entra al historial.
+const OP_REINICIO = '8c2d4e6f-1a3b-4c5d-9e7f-0a1b2c3d4e5f';
 
 const ESCENARIOS = Object.freeze([
     'listo', 'error', 'curso', 'importando', 'vacio',
     'no-disponible', 'sin-conexion', 'clic', 'termina-ok', 'termina-error',
     'historial-abierto', 'historial-semana', 'historial-falla', 'sin-info',
     'colgado', 'oculta', 'antes-de-salir', 'disparo-colgado',
+    'detalle-lento', 'reinicio', 'detalle-falla', 'resumen-falla',
 ]);
+// 25-18: escenarios que usan los datos y el flujo de otro.
+const FLUJO = { 'detalle-lento': 'termina-error', 'detalle-falla': 'termina-ok' };
 
 const SCRIPT_RECURSOS = "<script>setTimeout(function () { var p = document.createElement('pre'); p.id = '__recursos'; p.textContent = JSON.stringify(performance.getEntriesByType('resource').map(function (e) { return e.name; })); document.body.appendChild(p); }, 8000);</script>";
 const SCRIPT_CLIC = "<script>setTimeout(function () { var b = document.querySelector('.sc-boton'); if (b) b.click(); }, 1000);</script>";
@@ -81,12 +94,16 @@ const SCRIPT_OCULTA = "<script>(function () { var visible = false; Object.define
 const SCRIPT_ANTES_DE_SALIR = "<script>setTimeout(function () { window.dispatchEvent(new Event('beforeunload')); }, 1000); setTimeout(function () { var k = performance.getEntriesByType('resource').filter(function (e) { return e.name.indexOf('/api/operations/status') > -1; }).length; var p = document.createElement('pre'); p.id = '__sonda'; p.textContent = 'consultas-despues-' + (k > 1 ? 'si' : 'no'); document.body.appendChild(p); }, 8500);</script>";
 // 25-17 (WR-54): el POST del botón cuelga hasta que se cancele su señal; clic a 1 s y sonda del botón a 5 s.
 const SCRIPT_DISPARO_COLGADO = "<script>(function () { var real = window.fetch.bind(window); window.fetch = function (u, o) { if (String(u).indexOf('/trigger') < 0) return real(u, o); return new Promise(function (_, rechazar) { var s = o && o.signal; if (s) s.addEventListener('abort', function () { var e = new Error('cancelada'); e.name = 'AbortError'; rechazar(e); }, { once: true }); }); }; setTimeout(function () { var b = document.querySelector('.sc-boton'); if (b) b.click(); }, 1000); setTimeout(function () { var b = document.querySelector('.sc-boton'), p = document.createElement('pre'); p.id = '__sonda'; p.textContent = 'iniciando-' + (b && b.textContent.indexOf('Iniciando') > -1 ? 'si' : 'no'); document.body.appendChild(p); }, 5000); })();</script>";
+// 25-18 (WR-51): la primera respuesta del detalle de una ejecución (sin summary, export ni consulta) llega a la
+// página 8 s después de que el servidor contesta; la petición no se demora y su cancelación no se escucha.
+const SCRIPT_DETALLE_LENTO = "<script>(function () { var real = window.fetch.bind(window), primera = true; window.fetch = function (u, o) { var s = String(u), detalle = s.indexOf('/api/schedule/history/') > -1 && s.indexOf('summary') < 0 && s.indexOf('export') < 0 && s.indexOf('?') < 0; if (!detalle || !primera) return real(u, o); primera = false; return real(u, o).then(function (r) { return new Promise(function (entregar) { setTimeout(function () { entregar(r); }, 8000); }); }); }; })();</script>";
 // Script propio de cada escenario del ciclo de consulta (se inyecta junto a los demás).
 const SCRIPTS_ESCENARIO = {
     colgado: SCRIPT_COLGADO,
     oculta: SCRIPT_OCULTA,
     'antes-de-salir': SCRIPT_ANTES_DE_SALIR,
     'disparo-colgado': SCRIPT_DISPARO_COLGADO,
+    'detalle-lento': SCRIPT_DETALLE_LENTO,
 };
 
 const iso = (ms) => new Date(ms).toISOString();
@@ -145,6 +162,7 @@ const operacion = (operationId, inicio, source, stepProgress) => ({ operationId,
  */
 function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = false, conAbrir = false, conSemana = false } = {}) {
     if (!ESCENARIOS.includes(escenario)) throw new Error('Escenario desconocido: ' + escenario);
+    const flujo = FLUJO[escenario] || escenario;
     const arranque = Date.now();
     const reloj = () => AHORA_FIJO + (Date.now() - arranque);
     const registros = escenario === 'vacio' ? [] : crearRegistros();
@@ -162,13 +180,17 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
     } else if (escenario === 'importando') {
         const inicio = AHORA_FIJO - 150 * SEG;
         fija = operacion('9a1c3e5f-2b4d-4f6a-8c0e-1d3f5a7b9c2e', inicio, 'manual', pasos(inicio, 18 * SEG, 7, true));
-    } else if (escenario === 'termina-ok' || escenario === 'termina-error') {
-        const ok = escenario === 'termina-ok';
-        const id = ok ? '5e7a9c1b-3d5f-4a7c-9e1b-3d5f7a9c1b3d' : '6f8b0d2c-4e6a-4b8d-0f2c-4e6a8b0d2c4e';
+    } else if (flujo === 'termina-ok' || flujo === 'termina-error') {
+        const ok = flujo === 'termina-ok';
+        const id = ok ? OP_TERMINA_OK : '6f8b0d2c-4e6a-4b8d-0f2c-4e6a8b0d2c4e';
         const inicio = AHORA_FIJO - 100 * SEG;
         const source = ok ? 'manual' : 'cron';
         fija = operacion(id, inicio, source, ok ? pasos(inicio, 12.5 * SEG, 6, true) : pasos(inicio, 12.5 * SEG, 1, true));
         final = registro(id, inicio, 100 * SEG, source, !ok);
+    } else if (escenario === 'reinicio') {
+        // Empezó 60 s antes del reloj fijo: 3 pasos terminados y el cuarto abierto.
+        const inicio = AHORA_FIJO - 60 * SEG;
+        fija = operacion(OP_REINICIO, inicio, 'manual', pasos(inicio, 15 * SEG, 3, true));
     }
 
     /** Operación en curso del botón (avanza con el tiempo real) o la fija del escenario. */
@@ -207,10 +229,12 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
             final = null;
             fija = null;
         }
+        // 25-18 (WR-52): en reinicio, la consulta 2 no responde y desde la 3 la operación ya no está, sin registro.
+        if (escenario === 'reinicio' && consultas > 2) fija = null;
         if (escenario === 'no-disponible') {
             return res.status(503).json(sobre(errorResult(['Servicio en mantenimiento'], 'Service unavailable')));
         }
-        if (escenario === 'sin-conexion') {
+        if (escenario === 'sin-conexion' || (escenario === 'reinicio' && consultas === 2)) {
             return res.status(500).type('text/plain').send('Error interno de la vista previa');
         }
         const op = operacionActual();
@@ -244,6 +268,9 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
     });
 
     app.get('/api/schedule/history/summary', (req, res) => {
+        if (escenario === 'resumen-falla') {
+            return res.status(500).json(sobre(errorResult(['Error interno de la vista previa'], 'Internal error')));
+        }
         ok(res, summarizeHistory(registros, req.query, reloj(), TENANTS), 'History summary');
     });
 
@@ -255,6 +282,9 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
     });
 
     app.get('/api/schedule/history/:operationId', (req, res) => {
+        if (escenario === 'detalle-falla' && req.params.operationId === OP_TERMINA_OK) {
+            return res.status(500).json(sobre(errorResult(['Error interno de la vista previa'], 'Internal error')));
+        }
         const executions = findHistoryRecords(registros, req.params.operationId);
         if (executions.length === 0) {
             return res.status(404).json(sobre(errorResult(['Execution not found'], 'Not found')));

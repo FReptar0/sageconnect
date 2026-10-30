@@ -341,3 +341,17 @@ describe('textos.js — servicio sin respuesta en S5 (E-13, WR-58)', () => {
         expect(t.textoServicio(salud)).toBe('En ejecución · desde 27/10 11:00');
     });
 });
+
+// 25-18 (WR-52): va al final y sin guarda(), para no cambiar la lista que E-12 revisa.
+describe('textos.js — fin de una ejecución que no quedó en el historial (E-14, WR-52)', () => {
+    test('con el registro en 404, la del botón da el aviso de error «La ejecución no terminó» y la automática no avisa', () => {
+        expect(t.avisoFin({ registro: null, sinRegistro: true, source: 'manual', op8: '8c2d4e6f' })).toEqual({
+            tipo: 'error',
+            titulo: 'La ejecución no terminó',
+            cuerpo: 'Operación 8c2d4e6f. Se interrumpió antes de terminar, por ejemplo por un reinicio del servicio, y no quedó en el historial.'
+        });
+        expect(t.avisoFin({ registro: null, sinRegistro: true, source: 'cron', op8: '8c2d4e6f' })).toBeNull();
+        expect(t.avisoFin({ registro: null, source: 'manual', op8: '8c2d4e6f' }))
+            .toEqual({ tipo: 'info', titulo: 'La ejecución terminó', cuerpo: 'Operación 8c2d4e6f. Revisa su resultado en el historial.' });
+    });
+});
