@@ -1,5 +1,5 @@
 /**
- * Prueba de humo del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17, 25-18 y 25-19).
+ * Prueba de humo del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17, 25-18, 25-19 y 25-21).
  *
  * Por cada escenario levanta la vista previa (tests/helpers/panel-preview.js) en
  * 127.0.0.1 con un puerto libre, abre la página con Chrome sin ventana
@@ -39,6 +39,11 @@
  * vacía con total mayor que 0 pide la última que sí existe. foco-fila revisa que
  * el botón de despliegue enfocado conserve su nodo y el foco al recargar con una
  * ejecución nueva arriba (WR-57), con la marca foco-mismo- que escribe la sonda.
+ *
+ * 25-21: oculta-tras-clic revisa que con la pestaña oculta no salga ninguna
+ * petición al API (IN-101), tampoco la repetición pendiente de la consulta de
+ * estado que deja el clic con otra en vuelo, con la marca ocultas- que escribe
+ * la sonda; al volver a verse, la consulta sigue y ve la operación del clic.
  *
  * Salida: 0 si todos pasan, 1 si alguno falla, 3 si no encuentra Chrome.
  * Uso: node tests/helpers/panel-smoke.js [--escenario nombre] [--recursos] [--guardar-dom carpeta]
@@ -124,6 +129,8 @@ Object.assign(ESPERADOS, {
     'pagina-vacia': ['11–12 de 12 · El historial guarda los últimos 7 días.'],
     'foco-fila': ['foco-mismo-true'],
 });
+// 25-21 (IN-101): con la pestaña oculta no sale ninguna petición al API; al volver a verse, la consulta sigue.
+ESPERADOS['oculta-tras-clic'] = ['ocultas-0', 'Ejecución iniciada', 'Sincronizando…', 'En línea'];
 
 /** Textos que deben aparecer al menos n veces. */
 const MINIMOS = { error: [['No corrió', 5]], listo: [['class="sc-despliegue"', 10]] };

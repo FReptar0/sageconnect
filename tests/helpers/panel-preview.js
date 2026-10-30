@@ -1,5 +1,5 @@
 /**
- * Vista previa local del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17, 25-18 y 25-19).
+ * Vista previa local del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17, 25-18, 25-19 y 25-21).
  *
  * Servidor de pruebas con datos inventados: sirve public/ejecucion.html con una
  * llave de prueba inyectada, los módulos de /js con su MIME por extensión (como
@@ -35,6 +35,12 @@
  *   3 el historial pierde esas 13 (un reinicio que lo dejó más corto).
  *   foco-fila usa los datos y el flujo de termina-ok y un script que enfoca el
  *   segundo botón de despliegue y deja en la sonda si el foco sigue en ese nodo.
+ * - 25-21 (IN-101): oculta-tras-clic usa los datos de listo y un script que
+ *   entrega cada consulta de estado 1.5 s tarde (la petición sale enseguida y
+ *   su cancelación sí se escucha), da clic en el botón a 1 s y oculta la
+ *   pestaña de 1.1 s a 5 s. A los 8.5 s la sonda dice cuántas peticiones al API
+ *   salieron con la pestaña oculta: ni la repetición pendiente de la consulta
+ *   ni las lecturas de su respuesta deben salir.
  * - Reloj propio anclado en AHORA_FIJO del conjunto fijo (27/10/2026 12:00 de
  *   México): lo usan meta.timestamp, health, nextRun, las operaciones simuladas
  *   y las consultas, así que la página vive siempre en ese día (salvo en
@@ -89,6 +95,7 @@ const ESCENARIOS = Object.freeze([
     'colgado', 'oculta', 'antes-de-salir', 'disparo-colgado',
     'detalle-lento', 'reinicio', 'detalle-falla', 'resumen-falla',
     'medianoche', 'pagina-vacia', 'foco-fila',
+    'oculta-tras-clic',
 ]);
 // 25-18 y 25-19: escenarios que usan los datos y el flujo de otro.
 const FLUJO = { 'detalle-lento': 'termina-error', 'detalle-falla': 'termina-ok', 'foco-fila': 'termina-ok' };
@@ -115,6 +122,8 @@ const SCRIPT_DETALLE_LENTO = "<script>(function () { var real = window.fetch.bin
 const SCRIPT_PAGINA_3 = "<script>setTimeout(function () { var b = document.querySelector('.sc-pag[aria-label=\"Página 3\"]'); if (b) b.click(); }, 1000);</script>";
 // 25-19 (WR-57): a 1 s enfoca el segundo botón de despliegue y lo guarda; a los 8.5 s la sonda dice si el foco sigue en ese nodo.
 const SCRIPT_FOCO_FILA = "<script>(function () { var guardado = null; setTimeout(function () { guardado = document.querySelectorAll('.sc-despliegue')[1] || null; if (guardado) guardado.focus(); }, 1000); setTimeout(function () { var p = document.createElement('pre'); p.id = '__sonda'; p.textContent = 'foco-mismo-' + (document.activeElement === guardado); document.body.appendChild(p); }, 8500); })();</script>";
+// 25-21 (IN-101): estado 1.5 s tarde, clic a 1 s y pestaña oculta de 1.1 s a 5 s; a los 8.5 s la sonda cuenta las peticiones al API con la pestaña oculta.
+const SCRIPT_OCULTA_TRAS_CLIC = "<script>(function () { var real = window.fetch.bind(window), oculta = false, k = 0; Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return oculta; } }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return oculta ? 'hidden' : 'visible'; } }); window.fetch = function (u, o) { var s = String(u); if (oculta && s.indexOf('/api/') > -1) k++; if (s.indexOf('/api/operations/status') < 0) return real(u, o); var respuesta = real(u, o); respuesta.catch(function () {}); return new Promise(function (entregar, rechazar) { var senal = o && o.signal, t = setTimeout(function () { entregar(respuesta); }, 1500); if (senal) senal.addEventListener('abort', function () { clearTimeout(t); var e = new Error('cancelada'); e.name = 'AbortError'; rechazar(e); }, { once: true }); }); }; setTimeout(function () { var b = document.querySelector('.sc-boton'); if (b) b.click(); }, 1000); setTimeout(function () { oculta = true; document.dispatchEvent(new Event('visibilitychange')); }, 1100); setTimeout(function () { oculta = false; document.dispatchEvent(new Event('visibilitychange')); }, 5000); setTimeout(function () { var p = document.createElement('pre'); p.id = '__sonda'; p.textContent = 'ocultas-' + k; document.body.appendChild(p); }, 8500); })();</script>";
 // Script propio de cada escenario del ciclo de consulta (se inyecta junto a los demás).
 const SCRIPTS_ESCENARIO = {
     colgado: SCRIPT_COLGADO,
@@ -125,6 +134,7 @@ const SCRIPTS_ESCENARIO = {
     medianoche: SCRIPT_PAGINA_3,
     'pagina-vacia': SCRIPT_PAGINA_3,
     'foco-fila': SCRIPT_FOCO_FILA,
+    'oculta-tras-clic': SCRIPT_OCULTA_TRAS_CLIC,
 };
 
 const iso = (ms) => new Date(ms).toISOString();
