@@ -123,9 +123,12 @@ class OperationManager extends EventEmitter {
     /**
      * Pasos de una operación por operationId (nunca por tipo de candado, D-14c):
      * el slot vivo con ese operationId o la foto guardada al soltarlo.
+     * Lo que sale de la foto lleva fromSnapshot: true (25-15, WR-01): después de soltar
+     * el candado los pasos ya no se registran, y con esa marca enrichHistoryRecord no da
+     * por correcta una foto con pasos abiertos. Es una copia nueva: la foto guardada no cambia.
      * @private
      * @param {string} operationId
-     * @returns {{ stepProgress: Array<Object>, source?: string }|null}
+     * @returns {{ stepProgress: Array<Object>, source?: string, fromSnapshot?: boolean }|null}
      */
     _findSteps(operationId) {
         if (typeof operationId !== 'string') return null;
@@ -134,7 +137,8 @@ class OperationManager extends EventEmitter {
                 return { stepProgress: slot.stepProgress, source: slot.source };
             }
         }
-        return this._releasedSteps.get(operationId) || null;
+        const snapshot = this._releasedSteps.get(operationId);
+        return snapshot ? { ...snapshot, fromSnapshot: true } : null;
     }
 
     /** @private */

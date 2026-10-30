@@ -3,6 +3,8 @@
  *
  * - enrichHistoryRecord: copia los pasos de la operación al registro, ajusta
  *   success y arma errors como «paso (base): motivo» sin ids de empresa (H-7).
+ *   summary pasa por el mismo saneo que errors (25-15, IN-02), y una foto de una
+ *   operación ya soltada con pasos abiertos nunca queda correcta (25-15, WR-01).
  * - pruneHistory / capHistory: 7 días y tope de 2,000.
  * - loadHistoryFile: nunca lanza. Separa la E/S del contenido (25-14, WR-02):
  *   'io-error', con el code del sistema, cuando el archivo existe pero no se
@@ -39,6 +41,8 @@ const UNREADABLE_SUFFIX = '.ilegible';
 // Registros sin origen (D-10): tiempo agotado y liberación forzada.
 const SOURCELESS_ERROR_CODES = Object.freeze(['Timeout', 'ManualForceRelease']);
 const VALID_SOURCES = Object.freeze(['manual', 'cron']);
+// Error que se agrega a una ejecución que siguió después de soltar el candado (25-15, WR-01).
+const INCOMPLETE_STEPS_TEXT = 'Pasos incompletos: la ejecución siguió después de soltar el candado';
 
 function truncateText(value, max = MAX_ERROR_CHARS) {
     if (value === null || value === undefined) return null;
@@ -78,7 +82,8 @@ function isSourcelessErrors(errors) {
  * Arma el registro que se guarda (D-08, D-09, D-10, D-14c, H-7).
  *
  * @param {Object} record - el que entregan los llamadores de addHistory
- * @param {{ stepProgress: Array, source?: string }|null} found - pasos de su operación
+ * @param {{ stepProgress: Array, source?: string, fromSnapshot?: boolean }|null} found - pasos de
+ *   su operación; fromSnapshot: true cuando salen de la foto de una operación ya soltada
  * @param {Array<{ id: string, database: string }>} tenants - config.portal.tenants
  * @returns {Object} registro nuevo (o record tal cual si no es objeto)
  */
@@ -89,6 +94,10 @@ function enrichHistoryRecord(record, found, tenants) {
 
     if (typeof record.failedReason === 'string') {
         entry.failedReason = cleanErrorText(record.failedReason, tenants);
+    }
+    // IN-02 (25-15): summary con el mismo saneo y el mismo tope que los errores.
+    if (typeof record.summary === 'string') {
+        entry.summary = cleanErrorText(record.summary, tenants);
     }
 
     if (!found) {
@@ -113,8 +122,16 @@ function enrichHistoryRecord(record, found, tenants) {
             errors.push(clean);
         }
     }
+    // WR-01 (25-15, mitigación): después de soltar el candado (auto-release o liberación
+    // forzada) los pasos ya no se registran, así que una foto con pasos abiertos no puede
+    // dar una ejecución correcta. Los registros del propio corte (['Timeout'],
+    // ['ManualForceRelease']) ya son fallidos y no llevan el texto. El arreglo completo
+    // (pasos con dueño y guarda de dueño en el tick) es D-25-03.
+    const abiertos = rawSteps.filter((s) => s.finishedAt === null || s.finishedAt === undefined).length;
+    const incompleta = found.fromSnapshot === true && abiertos > 0 && !isSourcelessErrors(originalErrors);
+    if (incompleta) errors.push(INCOMPLETE_STEPS_TEXT);
     entry.errors = errors.map((e) => truncateText(e));
-    entry.success = record.success === true && failedSteps.length === 0;
+    entry.success = record.success === true && failedSteps.length === 0 && !incompleta;
 
     const ownSource = Object.prototype.hasOwnProperty.call(record, 'source');
     if (!ownSource && VALID_SOURCES.includes(found.source) && !isSourcelessErrors(originalErrors)) {
@@ -253,6 +270,7 @@ module.exports = {
     MAX_HISTORY_FILE_BYTES,
     SOURCELESS_ERROR_CODES,
     UNREADABLE_SUFFIX,
+    INCOMPLETE_STEPS_TEXT,
     truncateText,
     copySteps,
     enrichHistoryRecord,

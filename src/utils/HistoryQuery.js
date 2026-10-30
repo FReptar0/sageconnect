@@ -89,11 +89,27 @@ function toMs(value) {
     return typeof ms === 'number' && Number.isFinite(ms) ? ms : null;
 }
 
-function validTenants(tenants) {
-    if (!Array.isArray(tenants)) return [];
-    return tenants.filter((t) => t
-        && typeof t.id === 'string' && t.id !== ''
-        && typeof t.database === 'string' && t.database !== '');
+/**
+ * Etiqueta que sustituye el id de cada empresa configurada con id: su base o, si no
+ * tiene base (database vacía o ausente), 'empresa N', con N = su posición en la
+ * configuración (25-15, IN-02): el id del portal nunca queda en un texto. Si un id se
+ * repite, gana la última base no vacía, como antes; la etiqueta neutra solo cuando
+ * ninguna de sus entradas tiene base.
+ * @param {Array<{id: string, database: string}>} tenants
+ * @returns {Object} id → etiqueta, sin prototipo
+ */
+function tenantLabels(tenants) {
+    const byId = Object.create(null);
+    if (!Array.isArray(tenants)) return byId;
+    tenants.forEach((t, i) => {
+        if (!t || typeof t.id !== 'string' || t.id === '') return;
+        if (typeof t.database === 'string' && t.database !== '') {
+            byId[t.id] = t.database;
+        } else if (!(t.id in byId)) {
+            byId[t.id] = `empresa ${i + 1}`;
+        }
+    });
+    return byId;
 }
 
 /**
@@ -113,21 +129,21 @@ function escapeRegExp(text) {
 }
 
 /**
- * Sustituye cada id de empresa configurado por su base, solo como token completo
- * (no precedido ni seguido por letra, dígito, '_' o '-'). El resto del texto queda
- * igual, incluido el centinela 'Step timeout after …'. Lo que no es cadena vuelve igual.
+ * Sustituye cada id de empresa configurado por su base (o por 'empresa N' si la empresa
+ * no tiene base, ver tenantLabels), solo como token completo (no precedido ni seguido
+ * por letra, dígito, '_' o '-'). El resto del texto queda igual, incluido el centinela
+ * 'Step timeout after …'. Lo que no es cadena vuelve igual.
  * @param {*} text
  * @param {Array<{id: string, database: string}>} tenants
  * @returns {*}
  */
 function replaceTenantIds(text, tenants) {
     if (typeof text !== 'string') return text;
-    const list = validTenants(tenants);
-    if (list.length === 0) return text;
-    const byId = Object.create(null);
-    for (const t of list) byId[t.id] = t.database;
+    const byId = tenantLabels(tenants);
+    const ids = Object.keys(byId);
+    if (ids.length === 0) return text;
     // Los ids más largos primero: una sola pasada, sin volver a sustituir lo ya sustituido.
-    const alternatives = Object.keys(byId)
+    const alternatives = ids
         .sort((a, b) => b.length - a.length)
         .map(escapeRegExp)
         .join('|');
@@ -215,7 +231,8 @@ function toCompactRecord(record, tenants) {
         finishedAt: r.finishedAt,
         durationMs: durationMsOf(r),
         success,
-        summary: r.summary,
+        // IN-02 (25-15): también lo que se guardó antes del saneo al guardar.
+        summary: replaceTenantIds(r.summary, tenants),
         errors,
     };
     if (typeof r.source === 'string') compact.source = r.source;
