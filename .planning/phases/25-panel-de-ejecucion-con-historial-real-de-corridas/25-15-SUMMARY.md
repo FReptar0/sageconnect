@@ -44,7 +44,7 @@ patterns-established:
 
 requirements-completed: [REQ-25-01, REQ-25-10]
 
-duration: 9h30min
+duration: 9h26min
 completed: 2026-10-30
 ---
 
@@ -54,7 +54,7 @@ completed: 2026-10-30
 
 ## Rendimiento
 
-- **Duración:** ≈ 9 h 30 min de reloj, de las 04:27:40Z (primer artefacto del primer ejecutor) al commit de este resumen, con la Mac dormida casi todo ese tiempo (ver «Línea base y comparación»). Tres ejecutores: el primero se detuvo en un punto de control antes del primer edit, sin cambios; una continuación (inicio 05:48:51Z) hizo las tres tareas; esta continuación (10:37:08Z) cerró el plan.
+- **Duración:** 9 h 26 min de reloj, de las 04:27:40Z (primer artefacto del primer ejecutor) a las 13:53:54Z (commit de este resumen, `f2e1b10`), con la Mac dormida casi todo ese tiempo (ver «Línea base y comparación»). Tres ejecutores: el primero se detuvo en un punto de control antes del primer edit, sin cambios; una continuación (inicio 05:48:51Z) hizo las tres tareas; esta continuación (10:37:08Z) cerró el plan.
 - **Tareas:** 3 de 3
 - **Archivos:** 0 creados, 7 modificados
 - **SHA de partida** (`git rev-parse HEAD` antes del primer edit, solo como registro): `bd35e4286a6ff2fb92f7b67310631c6daea2cc56`
@@ -225,3 +225,9 @@ Ninguno (0 coincidencias de `TODO`, `FIXME`, `placeholder`, `coming soon` o `not
 - **25-16** (IN-03, IN-01 y la frase del aviso nuevo en `docs/OPERATIONS.md`) parte de `b3099c7`, que también editó esa guía.
 - **25-18** y **25-19** (página) siguen pendientes; **25-13** sigue en espera.
 - **Para las próximas comparaciones:** con la tapa cerrada y en batería, `caffeinate -i` no evita los sueños de mantenimiento y una corrida que cruza uno puede dar rojos por tiempo; para una corrida sin sueños hace falta la tapa abierta o el cargador.
+
+## Self-Check: PASSED
+
+- FOUND: `src/services/OperationManager.js`, `src/utils/HistoryStore.js`, `src/utils/HistoryQuery.js`, `tests/utils/HistoryStore.test.js`, `tests/utils/HistoryQuery.test.js`, `tests/services/operation-history.test.js`, `docs/OPERATIONS.md` y este resumen
+- FOUND: `4d75385` (test), `f626d3d` (fix), `b3099c7` (docs) y `f2e1b10` (este resumen); los dos de código sin `Co-Authored-By` y los de documentación con él
+- Comparación de cierre `MISMO-CONJUNTO` (12:30:07Z); `ALCANCE-OK` y los criterios de las tres tareas, vueltos a medir al cerrar, con los mismos valores
