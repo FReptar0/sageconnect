@@ -600,3 +600,212 @@ describe('Historial - ejecución que siguió después de soltar el candado (WR-0
         expect(JSON.stringify(operationManager.getHistory())).not.toContain('tenant=T1');
     });
 });
+
+// 25-20 (WR-101): solo-memoria se reintenta en el siguiente registro, sin reinicio y sin escribir sobre lo que no se leyó.
+describe('Historial - solo-memoria se recupera sin reinicio (WR-101)', () => {
+    const APARTADO = HISTORY_PATH + '.ilegible';
+
+    function ebusy(syscall) {
+        return Object.assign(new Error(`EBUSY: resource busy or locked, ${syscall}`), { code: 'EBUSY' });
+    }
+
+    // Otro programa tiene el archivo abierto mientras bloqueado.v sea verdadero: niega la
+    // lectura (si lectura) y el rename a .ilegible (mientras bloqueado.rename). Fuera de eso,
+    // los dos espías delegan en las funciones reales; los restaura el afterEach.
+    function candado({ lectura = true } = {}) {
+        const bloqueado = { v: true, rename: true };
+        const realRead = fs.readFileSync;
+        const realRename = fs.renameSync;
+        if (lectura) {
+            jest.spyOn(fs, 'readFileSync').mockImplementation((p, ...rest) => {
+                if (bloqueado.v && p === HISTORY_PATH) throw ebusy('open');
+                return realRead(p, ...rest);
+            });
+        }
+        jest.spyOn(fs, 'renameSync').mockImplementation((de, a, ...rest) => {
+            if (bloqueado.v && bloqueado.rename && String(a).endsWith('.ilegible')) throw ebusy('rename');
+            return realRename(de, a, ...rest);
+        });
+        return bloqueado;
+    }
+
+    test('H-28 (recuperación por carga): con el candado suelto, el siguiente registro junta el archivo con lo de memoria y lo guarda', () => {
+        saveHistoryFile(HISTORY_PATH, [registro('op-viejo')]);
+        const antes = fs.readFileSync(HISTORY_PATH);
+        const bloqueado = candado();
+
+        expect(() => operationManager.initHistory()).not.toThrow();
+        expect(lineas('warn', 'solo-memoria')).toHaveLength(1);
+
+        // Con el candado puesto: el intento falla, no deja línea y el archivo no se toca.
+        operationManager.addHistory(registro('op-1'));
+        expect(lineas('warn', '[HISTORY]')).toHaveLength(1);
+        expect(fs.existsSync(HISTORY_PATH + '.tmp')).toBe(false);
+        bloqueado.v = false;
+        expect(Buffer.compare(fs.readFileSync(HISTORY_PATH), antes)).toBe(0);
+        expect(lineas('info', '[HISTORY] recuperado')).toHaveLength(0);
+
+        // Candado suelto: el siguiente registro carga, junta y vuelve a guardar.
+        operationManager.addHistory(registro('op-2'));
+        const ids = ['op-viejo', 'op-1', 'op-2'];
+        expect(operationManager.getHistory().map((r) => r.operationId)).toEqual(ids);
+        expect(leerArchivo().records.map((r) => r.operationId)).toEqual(ids);
+        const recuperado = lineas('info', '[HISTORY] recuperado');
+        expect(recuperado).toHaveLength(1);
+        expect(recuperado[0][2]).toContain(`path=${HISTORY_PATH}`);
+        expect(recuperado[0][2]).toContain('registros=1');
+        expect(fs.existsSync(APARTADO)).toBe(false);
+
+        // Ya recuperado: se guarda como siempre y no hay otra línea.
+        operationManager.addHistory(registro('op-3'));
+        expect(leerArchivo().records.map((r) => r.operationId)).toEqual([...ids, 'op-3']);
+        expect(lineas('info', '[HISTORY] recuperado')).toHaveLength(1);
+        expect(lineas('warn', '[HISTORY] recuperado')).toHaveLength(0);
+
+        // Reinicio: la sesión sobrevive.
+        let reinicio;
+        jest.isolateModules(() => {
+            const otra = require('../../src/services/OperationManager');
+            otra.initHistory();
+            reinicio = otra.getHistory().map((r) => r.operationId);
+        });
+        expect(reinicio).toEqual(['op-viejo', 'op-1', 'op-2', 'op-3']);
+    });
+
+    test('H-29 (recuperación por apartado): el archivo que sigue sin servir se aparta en cuanto el rename se permite', () => {
+        fs.writeFileSync(HISTORY_PATH, 'esto no es json', 'utf8');
+        const bloqueado = candado({ lectura: false });
+
+        expect(() => operationManager.initHistory()).not.toThrow();
+        expect(lineas('warn', 'solo-memoria')).toHaveLength(1);
+
+        operationManager.addHistory(registro('op-1'));
+        expect(fs.readFileSync(HISTORY_PATH, 'utf8')).toBe('esto no es json');
+        expect(fs.existsSync(APARTADO)).toBe(false);
+
+        bloqueado.v = false;
+        operationManager.addHistory(registro('op-2'));
+        expect(fs.readFileSync(APARTADO, 'utf8')).toBe('esto no es json');
+        expect(leerArchivo().records.map((r) => r.operationId)).toEqual(['op-1', 'op-2']);
+        const recuperado = lineas('warn', '[HISTORY] recuperado');
+        expect(recuperado).toHaveLength(1);
+        expect(recuperado[0][2]).toContain('motivo=ilegible');
+        expect(recuperado[0][2]).toContain(`apartado=${APARTADO}`);
+    });
+
+    test('H-30 (carrera ENOENT al arrancar): un archivo que desaparece entre existsSync y la lectura es «sin archivo previo»', () => {
+        const carrera = { v: true };
+        const realExists = fs.existsSync;
+        jest.spyOn(fs, 'existsSync').mockImplementation((p, ...rest) => (
+            carrera.v && p === HISTORY_PATH ? true : realExists(p, ...rest)
+        ));
+
+        expect(() => operationManager.initHistory()).not.toThrow();
+        carrera.v = false;
+        expect(lineas('warn', '[HISTORY] load-failed')).toHaveLength(0);
+        expect(lineas('info', 'sin archivo previo')).toHaveLength(1);
+
+        operationManager.addHistory(registro('op-n'));
+        expect(leerArchivo().records.map((r) => r.operationId)).toEqual(['op-n']);
+    });
+
+    test('H-31 (_reset): limpia el reintento pendiente y después el archivo no se toca', () => {
+        saveHistoryFile(HISTORY_PATH, [registro('op-viejo')]);
+        const antes = fs.readFileSync(HISTORY_PATH);
+        const bloqueado = candado();
+
+        operationManager.initHistory();
+        expect(operationManager._pendingHistoryFile).toBe(HISTORY_PATH);
+        operationManager._reset();
+        expect(operationManager._pendingHistoryFile).toBeNull();
+
+        bloqueado.v = false;
+        operationManager.addHistory(registro('op-r'));
+        expect(Buffer.compare(fs.readFileSync(HISTORY_PATH), antes)).toBe(0);
+        expect(lineas('info', '[HISTORY] recuperado')).toHaveLength(0);
+        expect(lineas('warn', '[HISTORY] recuperado')).toHaveLength(0);
+    });
+
+    test('H-32 (el archivo desaparece en solo-memoria): el siguiente registro crea un archivo nuevo, «sin archivo previo»', () => {
+        saveHistoryFile(HISTORY_PATH, [registro('op-viejo')]);
+        const bloqueado = candado();
+        operationManager.initHistory();
+        expect(lineas('warn', 'solo-memoria')).toHaveLength(1);
+
+        fs.rmSync(HISTORY_PATH);
+        bloqueado.v = false;
+
+        operationManager.addHistory(registro('op-n'));
+        expect(leerArchivo().records.map((r) => r.operationId)).toEqual(['op-n']);
+        const recuperado = lineas('info', '[HISTORY] recuperado');
+        expect(recuperado).toHaveLength(1);
+        expect(recuperado[0][2]).toContain(`path=${HISTORY_PATH}`);
+        expect(recuperado[0][2]).toContain('sin archivo previo');
+        expect(lineas('warn', '[HISTORY] recuperado')).toHaveLength(0);
+    });
+
+    test('H-33 (la lectura sigue bloqueada y el rename ya se permite): se aparta con motivo error-de-lectura', () => {
+        saveHistoryFile(HISTORY_PATH, [registro('op-viejo')]);
+        const antes = fs.readFileSync(HISTORY_PATH);
+        const bloqueado = candado();
+        operationManager.initHistory();
+        expect(lineas('warn', 'solo-memoria')).toHaveLength(1);
+
+        bloqueado.rename = false;
+        operationManager.addHistory(registro('op-1'));
+        bloqueado.v = false;
+
+        expect(Buffer.compare(fs.readFileSync(APARTADO), antes)).toBe(0);
+        expect(leerArchivo().records.map((r) => r.operationId)).toEqual(['op-1']);
+        const recuperado = lineas('warn', '[HISTORY] recuperado');
+        expect(recuperado).toHaveLength(1);
+        expect(recuperado[0][2]).toContain('motivo=error-de-lectura code=EBUSY apartado=');
+        expect(recuperado[0][2]).toContain(`apartado=${APARTADO}`);
+        expect(lineas('info', '[HISTORY] recuperado')).toHaveLength(0);
+    });
+
+    test('H-34 (catch externo de initHistory): con la ruta ya calculada, el siguiente registro recupera el archivo', () => {
+        saveHistoryFile(HISTORY_PATH, [registro('op-viejo')]);
+        let otra;
+        let otroLog;
+        try {
+            jest.isolateModules(() => {
+                const actual = jest.requireActual('../../src/utils/HistoryStore');
+                let primera = true;
+                jest.doMock('../../src/utils/HistoryStore', () => ({
+                    ...actual,
+                    loadHistoryFile: jest.fn((...args) => {
+                        if (primera) {
+                            primera = false;
+                            throw new Error('falla inesperada');
+                        }
+                        return actual.loadHistoryFile(...args);
+                    }),
+                }));
+                otra = require('../../src/services/OperationManager');
+                ({ logGenerator: otroLog } = require('../../src/utils/LogGenerator'));
+            });
+        } finally {
+            jest.dontMock('../../src/utils/HistoryStore');
+        }
+        // La fábrica de jest.mock vuelve a correr dentro de isolateModules: lineas() no ve estas llamadas.
+        const suyas = (nivel, texto) => otroLog.mock.calls.filter(
+            ([archivo, n, msg]) => archivo === 'OperationManager' && n === nivel && String(msg).includes(texto)
+        );
+
+        try {
+            expect(() => otra.initHistory()).not.toThrow();
+            expect(suyas('warn', 'historial solo en memoria')).toHaveLength(1);
+            expect(otra._pendingHistoryFile).toBe(HISTORY_PATH);
+
+            otra.addHistory(registro('op-1'));
+            expect(otra.getHistory().map((r) => r.operationId)).toEqual(['op-viejo', 'op-1']);
+            expect(leerArchivo().records.map((r) => r.operationId)).toEqual(['op-viejo', 'op-1']);
+            const recuperado = suyas('info', '[HISTORY] recuperado');
+            expect(recuperado).toHaveLength(1);
+            expect(recuperado[0][2]).toContain('registros=1');
+        } finally {
+            otra._reset();
+        }
+    });
+});

@@ -550,3 +550,35 @@ describe('HistoryStore - archivo', () => {
         expect(setAsideHistoryFile(42)).toEqual({ moved: false, target: null, code: null });
     });
 });
+
+// 25-20 (WR-101): un archivo que se borra entre existsSync y el stat o la lectura es missing, no un error de E/S.
+describe('HistoryStore - archivo que desaparece al leerlo (WR-101)', () => {
+    test('S-22: un ENOENT entre existsSync y el stat o la lectura deja missing; los demás errores de E/S no cambian', () => {
+        const ruta = rutaArchivo();
+        const realExists = fs.existsSync;
+        jest.spyOn(fs, 'existsSync').mockImplementation((p, ...rest) => (p === ruta ? true : realExists(p, ...rest)));
+
+        // (a) El archivo ya no está cuando se consulta su tamaño.
+        let resultado;
+        expect(() => { resultado = loadHistoryFile(ruta, Date.now()); }).not.toThrow();
+        expect(resultado).toEqual({ status: 'missing', records: [], dropped: 0 });
+        expect(resultado).not.toHaveProperty('code');
+
+        // (b) El tamaño responde, pero el archivo ya no está cuando se lee.
+        const realStat = fs.statSync;
+        jest.spyOn(fs, 'statSync').mockImplementation((p, ...rest) => (p === ruta ? { size: 10 } : realStat(p, ...rest)));
+        const enLectura = loadHistoryFile(ruta, Date.now());
+        expect(enLectura).toEqual({ status: 'missing', records: [], dropped: 0 });
+        expect(enLectura).not.toHaveProperty('code');
+
+        // (c) Cualquier otro error de E/S al leer sigue siendo io-error con su code.
+        const realRead = fs.readFileSync;
+        jest.spyOn(fs, 'readFileSync').mockImplementation((p, ...rest) => {
+            if (p === ruta) {
+                throw Object.assign(new Error('EPERM: operation not permitted, open'), { code: 'EPERM' });
+            }
+            return realRead(p, ...rest);
+        });
+        expect(loadHistoryFile(ruta, Date.now())).toEqual({ status: 'io-error', code: 'EPERM', records: [], dropped: 0 });
+    });
+});
