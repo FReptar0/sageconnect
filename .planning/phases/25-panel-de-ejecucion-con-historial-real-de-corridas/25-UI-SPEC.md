@@ -380,7 +380,7 @@ Un solo componente para la tarjeta de estado y la fila de detalle.
 | Pendiente | `#E2E8F0` | `#475569` | «Pendiente» |
 | Con error | `#DC2626` | `#B91C1C` | «Error · {motivo corto}» |
 | No corrió | `repeating-linear-gradient(45deg, #CBD5E1 0 4px, #F1F5F9 4px 8px)` | `#475569` | «No corrió» |
-| Sin datos (cargando o sin ejecuciones) | `#E2E8F0` | `#475569` | «—» |
+| Sin datos (cargando, sin ejecuciones o después del corte de un registro cortado, regla 9) (cierre de huecos 25-22, WR-102 de 25-REVIEW.md) | `#E2E8F0` | `#475569` | «—» |
 
 Pasos fijos, en el orden de `forResponse` (D-22):
 
@@ -399,12 +399,13 @@ Reglas de derivación (D-22, REQ-2, REQ-8):
 
 1. Segmentos: por cada empresa, en el orden configurado, sus 7 pasos; al final, «Registro en Sage». Total `M = 7 × empresas + 1` (8 con una empresa). Sin el dato de empresas, `M` sale de las empresas distintas que aparecen en los pasos; si no hay ninguna, 8.
 2. Cada segmento busca la entrada con la misma clave y la misma empresa (`tenant`); el importador busca `tenant: null`. Si hay varias, se toma la última.
-3. Entrada con `finishedAt` y sin `error` → Correcto. Con `error` → Con error. Sin `finishedAt` → En curso si la operación sigue corriendo; si el registro ya terminó (corte por tiempo o liberación a mano) → Con error, con el motivo del registro (tabla de motivos).
+3. Entrada con `finishedAt` y sin `error` → Correcto. Con `error` → Con error. Sin `finishedAt` → En curso si la operación sigue corriendo; si el registro ya terminó (corte por tiempo o liberación a mano) → Con error, con el motivo del registro (tabla de motivos). En un registro cortado (regla 9), el motivo del registro es su motivo de corte, aunque `errors` traiga antes el error de otro paso (cierre de huecos 25-22, WR-102 de 25-REVIEW.md).
 4. Sin entrada: si en esa empresa ya hubo un paso con error → No corrió. Si la operación sigue corriendo → Pendiente. Si el registro ya terminó → No corrió.
 5. El importador sin entrada: Pendiente mientras corre la operación; No corrió si ya terminó.
 6. «Paso n de M» (operación en curso): `n` = posición del segmento En curso; si ninguno está abierto, la del primer Pendiente; si nada empezó, 1.
 7. Entradas con una clave fuera de la lista no se dibujan; si traen error, el error sí aparece en la franja y en el detalle, con la clave como nombre.
 8. El panel nunca muestra el id de la empresa del portal (`tenant`); muestra el nombre de la base de Sage 300 (`COPDAT`). El mapeo id → base sale de `/api/system/tenants` (ya existe, sin llave) o de lo que el plan agregue a `/api/system/info`.
+9. Registro cortado (decisión de Yahir del 2026-10-30, «Después del corte (Recomendado)»): un registro terminado cuyo `errors` trae, en cualquier posición, `Timeout` (corte por tiempo), `ManualForceRelease` (liberación a mano) o un texto que empieza con «Pasos incompletos» (la ejecución siguió después de soltar el candado; cierre de huecos 25-15). Después de soltar el candado los pasos ya no se registran: los segmentos sin entrada que van después del último segmento con entrada (el corte) quedan «Sin datos» («—»), no «No corrió». Los segmentos sin entrada antes del corte (los que se saltó un paso con error de esa empresa) siguen la regla 4 (cierre de huecos 25-22, WR-102 de 25-REVIEW.md).
 
 Con más de una empresa: un bloque por empresa con su encabezado (Label 12/600 `#475569`, el nombre de la base) y sus 7 segmentos en la misma rejilla; al final un bloque con encabezado «Al final» y el segmento «Registro en Sage» (ocupa el ancho de una columna). Cada bloque es `role="group"` con `aria-label` igual a su encabezado y su propia lista. Con una empresa no hay encabezados de grupo (como en el diseño).
 
@@ -414,7 +415,7 @@ Resumen de pasos (derecha de la cabecera):
 |-----------|-------|
 | Operación en curso | «Paso {n} de {M} · lleva {transcurrido de la operación}» |
 | Terminada sin errores | «{correctos} de {M} correctos · {duración}» |
-| Terminada con error | «{correctos} de {M} correctos · {e} con error · {s} no corrió» (singular) / «… · {s} no corrieron» (plural); se omite cada parte que vale 0 |
+| Terminada con error | «{correctos} de {M} correctos · {e} con error · {s} no corrió» (singular) / «… · {s} no corrieron» (plural); se omite cada parte que vale 0. Los «Sin datos» de después del corte (regla 9) no cuentan en ninguna parte, y un registro cortado siempre usa esta fila, aunque no tenga pasos con error ni «No corrió», así que nunca lleva la duración: por ejemplo, «4 de 8 correctos» y, sin pasos, «0 de 8 correctos» (corrección del revisor de planes; cierre de huecos 25-22, WR-102 de 25-REVIEW.md) |
 | Sin ninguna ejecución | «Todavía no hay ejecuciones registradas» |
 | Cargando | «Cargando pasos…» |
 | Sin conexión (foto congelada) | «Datos de las {HH:mm:ss}» |
@@ -709,13 +710,16 @@ Se arma con frases en este orden, separadas por un espacio:
 | Parte | Cuándo | Texto |
 |-------|--------|-------|
 | A (en 600) | Hay un paso con error | «Paso {n} de {M}, {Nombre}: {motivo largo}.»; con varias empresas: «Paso {n} de {M}, {Nombre} ({empresa}): {motivo largo}.» |
-| A' (en 600) | El registro falló sin ningún paso | «No corrió ningún paso: {motivo del registro}.» |
+| A' (en 600) | El registro falló sin ningún paso con error (cierre de huecos 25-22, decisión de Yahir del 2026-10-30, «Después del paso N… (Recomendado)») | Dos formas. En un registro cortado (regla 9) en el que empezó al menos un paso: «Después del paso {n} de {M}, {Nombre}: {motivo del registro}.», donde {n} y {Nombre} son los del último paso que empezó y, con varias empresas, «{Nombre} ({empresa})». Si no: «No corrió ningún paso: {motivo del registro}.», que queda solo para cuando no empezó ninguno |
 | B | Pasos de esa empresa que no corrieron | Varios: «Los pasos {a} a {b} de {empresa} no corrieron»; uno: «El paso {a} de {empresa} no corrió». Si no hay, se omite |
 | C | Resultado del registro en Sage (si el error de A no es el propio registro en Sage) | Con B, después de «; »: «el registro en Sage sí.» / «el registro en Sage también terminó con error.» / «el registro en Sage tampoco corrió.» Sin B: «El registro en Sage sí corrió.» / «El registro en Sage también terminó con error.» / «El registro en Sage no corrió.» |
+| B' | Registro cortado (regla 9), en lugar de B y C, y después de la forma «Después del paso…» de A' (cierre de huecos 25-22, WR-102 de 25-REVIEW.md) | «Lo que la ejecución hizo después del corte no quedó registrado.» |
 | E | Hay más errores en la misma ejecución | «Hay 1 error más en esta ejecución; ábrela en el historial para verlo.» / «Hay {k} errores más en esta ejecución; ábrela en el historial para verlos.» |
 | D | Siempre | «La siguiente ejecución vuelve a correr todos los pasos.» |
 
 Si B no aparece, A cierra con su punto y C va completa. Si el error de A es el registro en Sage, B y C se omiten. Ejemplo (el del diseño): «**Paso 2 de 8, Facturas: el portal no respondió en 30 s.** Los pasos 3 a 7 de COPDAT no corrieron; el registro en Sage sí. La siguiente ejecución vuelve a correr todos los pasos.»
+
+En un registro cortado nunca van B ni C: donde irían, va B', sola y sin «; ». B' también va después de la forma «Después del paso…» de A'. Si A es el registro en Sage o A' es «No corrió ningún paso…», no va ninguna de las tres (cierre de huecos 25-22, WR-102 de 25-REVIEW.md). Ejemplos: «**Paso 2 de 8, Facturas: la ejecución siguió después de soltar el candado.** Lo que la ejecución hizo después del corte no quedó registrado. La siguiente ejecución vuelve a correr todos los pasos.» y «**Después del paso 4 de 8, Pagos: se agotó el tiempo máximo de la ejecución.** Lo que la ejecución hizo después del corte no quedó registrado. La siguiente ejecución vuelve a correr todos los pasos.»
 
 ### Motivos de error
 
@@ -730,10 +734,11 @@ El texto amigable sale del mensaje que guardó el servidor. Patrones (sus palabr
 | Contiene `Child process failed with code {N}` | «el registro en Sage terminó con el código {N}» | «código {N}» |
 | El registro trae `errors: ['Timeout']` | «se agotó el tiempo máximo de la ejecución» | «tiempo máximo agotado» |
 | El registro trae `errors: ['ManualForceRelease']` | «se liberó a mano» | «liberada a mano» |
+| El registro trae el texto de pasos incompletos (`Pasos incompletos: la ejecución siguió después de soltar el candado`, cierre de huecos 25-15) (cierre de huecos 25-22, decisión de Yahir del 2026-10-30, ««pasos sin registrar» (Recomendado)») | «la ejecución siguió después de soltar el candado» | «pasos sin registrar» |
 | Cualquier otro | El mensaje tal cual (recortado a 200 caracteres con «…» en aviso y franja; completo en la fila de detalle) | Primeros 32 caracteres del mensaje + «…» si es más largo |
 | Vacío | «sin detalle del error» | «sin detalle» |
 
-En la fila de detalle, bajo el motivo largo y solo si es distinto, va «Mensaje del servicio: {mensaje original}» en mono 12. `Timeout` y `ManualForceRelease` son códigos internos y nunca se muestran crudos.
+En la fila de detalle, bajo el motivo largo y solo si es distinto, va «Mensaje del servicio: {mensaje original}» en mono 12. `Timeout` y `ManualForceRelease` son códigos internos y nunca se muestran crudos. Por eso la fila de detalle no lleva «Mensaje del servicio» para esos dos códigos ni para el texto de pasos incompletos: el motivo largo ya los dice (cierre de huecos 25-22, WR-102 de 25-REVIEW.md; decisión técnica del orquestador del 2026-10-30).
 
 ### Detalle (columna de la tabla)
 
@@ -751,6 +756,7 @@ En la fila de detalle, bajo el motivo largo y solo si es distinto, va «Mensaje 
 |-----------|-------|
 | Línea de datos | «Operación {operationId completo} · {Origen} · {dd/mm/aaaa HH:mm:ss} a {HH:mm:ss} · duró {duración}» (si terminó otro día: «a {dd/mm HH:mm:ss}»; sin origen se omite ese tramo) |
 | Cada error | «Paso {n} de {M}, {Nombre}: {motivo largo}.» (con varias empresas, «{Nombre} ({empresa})») |
+| Registro cortado sin paso con error (regla 9) (cierre de huecos 25-22, decisión de Yahir del 2026-10-30) | «Después del paso {n} de {M}, {Nombre}: {motivo del registro}.» (la forma de A' de la franja); si no empezó ningún paso, «No corrió ningún paso: {motivo del registro}.» |
 | Mensaje original | «Mensaje del servicio: {mensaje}» |
 | Registro sin pasos | «Esta ejecución no tiene el detalle de sus pasos.» y, si falló, «No corrió ningún paso: {motivo del registro}.» |
 | Cargando | «Cargando pasos…» |
@@ -790,7 +796,7 @@ En la fila de detalle, bajo el motivo largo y solo si es distinto, va «Mensaje 
 | Clic con 503 | Error | «No se pudo iniciar la ejecución» | El primer mensaje de `errors` del servidor; sin mensaje: «El servicio no está disponible en este momento. Inténtalo de nuevo en unos minutos.» | Al cerrarlo |
 | Clic sin respuesta, respuesta no JSON u otro 5xx | Error | «No se pudo iniciar la ejecución» | «No hubo respuesta del servidor. Revisa la conexión e inténtalo de nuevo.» | Al cerrarlo |
 | Termina una del botón sin errores | Éxito | «Ejecución terminada sin errores» | «Operación {op8} · {correctos} de {M} pasos en {duración}.» | Solo, a los 6 s |
-| Termina cualquiera con error | Error | «La ejecución terminó con error» | «Operación {op8} · {Nombre}: {motivo largo}.» (varias empresas: «{Nombre} ({empresa})»; sin paso: «Operación {op8} · No corrió ningún paso: {motivo}.»; con más errores: « Hay {k} más en el historial.») | Al cerrarlo |
+| Termina cualquiera con error | Error | «La ejecución terminó con error» | «Operación {op8} · {Nombre}: {motivo largo}.» (varias empresas: «{Nombre} ({empresa})»; sin paso: «Operación {op8} · No corrió ningún paso: {motivo}.»; registro cortado en el que empezó al menos un paso: «Operación {op8} · Después del paso {n} de {M}, {Nombre}: {motivo}.» (cierre de huecos 25-22, decisión de Yahir del 2026-10-30); con más errores: « Hay {k} más en el historial.») | Al cerrarlo |
 | Termina una del botón y no se lee su registro | Información | «La ejecución terminó» | «Operación {op8}. Revisa su resultado en el historial.» | Solo, a los 6 s |
 | Termina una del botón y el servicio dice que no existe (404) (cierre de huecos 25-18, WR-52 de 25-REVIEW.md) | Error | «La ejecución no terminó» | «Operación {op8}. Se interrumpió antes de terminar, por ejemplo por un reinicio del servicio, y no quedó en el historial.» | Al cerrarlo |
 | Falla Exportar CSV | Error | «No se pudo exportar el CSV» | 503: el mensaje del servidor; otro caso: «No hubo respuesta del servidor. Inténtalo de nuevo en unos segundos.» | Al cerrarlo |
@@ -912,7 +918,7 @@ Detalle de espaciado y tamaños (diseño → contrato): gap de la marca 10 → 8
 | A-07 | La fila en curso no cuenta en el rango ni en «Ejecuciones hoy» | Paginación del servidor; aritmética comprobable |
 | A-08 | Ámbar solo para la insignia «Pruebas» | Seguridad operativa |
 | A-09 | «Empresa: COPDAT · {nombre}» requiere que `/api/system/info` entregue el nombre de la empresa (variable `NOMBRE`, no es secreto). Si el plan no lo agrega, se muestra «Empresa: COPDAT» | D-18 lista solo las bases |
-| A-10 | Motivos amigables para 7 patrones conocidos; el original va en la fila de detalle; el CSV conserva el original | Los mensajes del servidor son técnicos y en inglés |
+| A-10 | Motivos amigables para 8 patrones conocidos (el 8.º, pasos incompletos, en el cierre de huecos 25-22); el original va en la fila de detalle; el CSV conserva el original | Los mensajes del servidor son técnicos y en inglés |
 | A-11 | Confirmado en D-01 (corregido): librería en `public/js/vendor/` y panel en `public/js/panel/`, sin montajes nuevos | `/public/*` sale como `text/html` con `nosniff` |
 | A-12 | No se carga `shared.js` en esta página | Su `showToast()` depende de Bootstrap |
 | A-13 | Confirmado en D-01 (corregido): Preact 10.29.8 es MIT y htm 3.1.1 es Apache-2.0; los dos cumplen el «MIT o equivalente» del SPEC y cada uno lleva su `LICENSE` junto al archivo | Licencias verificadas en los tarballs oficiales |
@@ -926,6 +932,9 @@ Detalle de espaciado y tamaños (diseño → contrato): gap de la marca 10 → 8
 | A-21 | Una sola fila abierta a la vez; la fila en curso no se despliega | Tabla compacta, sin pedidos de más |
 | A-22 | Respuestas del clic distinguidas por código HTTP | La página de la fase 23 trataba cualquier error como «ya está corriendo» |
 | A-23 | 503 en la consulta de estado = estado «El servicio no está disponible» con el mensaje del servidor; el panel no escribe por su cuenta textos sobre la licencia | HANDOFF §2: lenguaje neutral; el texto lo controla el servidor |
+| A-24 | Registro cortado: los pasos después del corte se ven «—» y la franja lleva una sola frase en lugar de B y C | Decisión de Yahir del 2026-10-30, «Después del corte (Recomendado)» (WR-102 de 25-REVIEW.md, cierre de huecos 25-22): la ejecución siguió después de soltar el candado y sus pasos ya no se registraron; decir que no corrieron puede llevar a repetir a mano lo que ya se hizo |
+| A-25 | Corte entre pasos: «Después del paso {n} de {M}, {Nombre}: …» en la franja, el aviso y la fila desplegada; el texto de pasos incompletos con su fila en el catálogo (corto «pasos sin registrar») | Decisiones de Yahir del 2026-10-30, «Después del paso N… (Recomendado)» y ««pasos sin registrar» (Recomendado)» (cierre de huecos 25-22) |
+| A-26 | Sin «Mensaje del servicio» para los textos de corte; un registro cortado se resume sin la duración | La UI-SPEC ya prohibía mostrar crudos `Timeout` y `ManualForceRelease` (decisión técnica del orquestador del 2026-10-30), y un corte es una ejecución terminada con error (corrección del revisor de planes). Ninguna de las dos agrega texto (cierre de huecos 25-22) |
 
 ---
 
@@ -945,7 +954,7 @@ Detalle de espaciado y tamaños (diseño → contrato): gap de la marca 10 → 8
 | Requisito o decisión | Dónde lo cubre este contrato |
 |----------------------|------------------------------|
 | REQ-1 resultado según pasos | Estados (S4), barra de pasos, columna Resultado, franja de error |
-| REQ-2 pasos que no corrieron | Reglas de derivación 3–5; «Pasos» = «2 de 8» en el caso de `downloadCFDI` con el importador correcto |
+| REQ-2 pasos que no corrieron | Reglas de derivación 3–5 y regla 9 (registro cortado; cierre de huecos 25-22, WR-102 de 25-REVIEW.md); «Pasos» = «2 de 8» en el caso de `downloadCFDI` con el importador correcto |
 | REQ-3 origen | Vocabulario de origen, metadatos, columna Origen, chips Botón y Automáticas |
 | REQ-4 7 días | Selector de día, «El historial guarda los últimos 7 días.» |
 | REQ-5 el historial nunca detiene una ejecución | Fail-safe del panel (S5 y S6, botón habilitado); el resto es del servidor |
