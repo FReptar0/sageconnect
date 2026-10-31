@@ -746,7 +746,8 @@ En la fila de detalle, bajo el motivo largo y solo si es distinto, va «Mensaje 
 |------|-------|
 | Correcta | «—» |
 | Con error, con paso | «{Nombre}: {motivo largo}»; con varias empresas «{Nombre} ({empresa}): {motivo largo}»; con más errores, se agrega « · y {k} más» |
-| Con error, sin paso | «No corrió ningún paso: {motivo del registro}» |
+| Con error, sin paso (en un registro cortado, solo si no empezó ningún paso) (cierre de huecos 25-23, decisión del orquestador del 2026-10-30) | «No corrió ningún paso: {motivo del registro}» |
+| Registro cortado (regla 9 de la barra de pasos) sin paso con error, en el que empezó al menos un paso (cierre de huecos 25-23, decisión del orquestador del 2026-10-30) | «Después del paso {n} de {M}, {Nombre}: {motivo largo}»; con varias empresas, «{Nombre} ({empresa})». {n} y {Nombre} son los del último paso que empezó, que manda el servidor en el registro compacto (`afterStep`, `afterCompany` y `afterPosition`) |
 | Corte por tiempo o liberación a mano con paso conocido | «{Nombre del paso atorado}: {motivo largo}» |
 | En curso | «Paso {n} de {M}: {Nombre}» |
 
@@ -805,7 +806,7 @@ En la fila de detalle, bajo el motivo largo y solo si es distinto, va «Mensaje 
 
 - UTF-8 con BOM, separador coma, fin de línea CRLF, campos entre comillas cuando traen coma, comillas o salto de línea (RFC 4180).
 - Encabezados, en este orden: «Inicio», «Fin», «Origen», «Duración», «Duración (s)», «Pasos correctos», «Pasos totales», «Resultado», «Paso con error», «Empresa», «Motivo», «Operación».
-- Valores: Inicio y Fin en `dd/mm/aaaa HH:mm:ss` de México; Origen «Botón», «Automática» o «—»; Duración con la regla de duración; Duración (s) entero; Resultado «Correcta» o «Con error»; Paso con error y Empresa del primer error (nombre visible y base); Motivo = **mensaje original** de cada error, unidos con « | » (el CSV es para auditoría y conserva el texto exacto); Operación = `operationId` completo.
+- Valores: Inicio y Fin en `dd/mm/aaaa HH:mm:ss` de México; Origen «Botón», «Automática» o «—»; Duración con la regla de duración; Duración (s) entero; Resultado «Correcta» o «Con error»; Paso con error y Empresa del primer error (nombre visible y base); Motivo = **mensaje original** de cada error, unidos con « | » (el CSV es para auditoría y conserva el texto exacto); Operación = `operationId` completo. En un registro cortado entre pasos, «Paso con error» y «Empresa» quedan vacíos (ningún paso falló) y «Pasos correctos» dice hasta dónde llegó: el CSV no lleva la forma «Después del paso…» (cierre de huecos 25-23, decisión del orquestador del 2026-10-30).
 - Nombre del archivo: `historial-ejecuciones_{AAAA-MM-DD}_{filtro}.csv`; con «Últimos 7 días», `historial-ejecuciones_{AAAA-MM-DD}_a_{AAAA-MM-DD}_{filtro}.csv`; `{filtro}`: `todas`, `boton`, `automaticas`, `con-error`.
 
 ---
@@ -935,6 +936,7 @@ Detalle de espaciado y tamaños (diseño → contrato): gap de la marca 10 → 8
 | A-24 | Registro cortado: los pasos después del corte se ven «—» y la franja lleva una sola frase en lugar de B y C | Decisión de Yahir del 2026-10-30, «Después del corte (Recomendado)» (WR-102 de 25-REVIEW.md, cierre de huecos 25-22): la ejecución siguió después de soltar el candado y sus pasos ya no se registraron; decir que no corrieron puede llevar a repetir a mano lo que ya se hizo |
 | A-25 | Corte entre pasos: «Después del paso {n} de {M}, {Nombre}: …» en la franja, el aviso y la fila desplegada; el texto de pasos incompletos con su fila en el catálogo (corto «pasos sin registrar») | Decisiones de Yahir del 2026-10-30, «Después del paso N… (Recomendado)» y ««pasos sin registrar» (Recomendado)» (cierre de huecos 25-22) |
 | A-26 | Sin «Mensaje del servicio» para los textos de corte; un registro cortado se resume sin la duración | La UI-SPEC ya prohibía mostrar crudos `Timeout` y `ManualForceRelease` (decisión técnica del orquestador del 2026-10-30), y un corte es una ejecución terminada con error (corrección del revisor de planes). Ninguna de las dos agrega texto (cierre de huecos 25-22) |
+| A-27 | Columna Detalle de un corte entre pasos: «Después del paso {n} de {M}, {Nombre}: …»; el registro compacto del servidor trae el último paso que empezó y el CSV no cambia | Decisión del orquestador del 2026-10-30: es la misma de Yahir, «Después del paso N… (Recomendado)», en el último lugar donde faltaba (cierre de huecos 25-23). El CSV no decía «No corrió ningún paso», y su «Paso con error» es el del primer error (D-16): ponerle un paso que no falló cambiaría su significado. |
 
 ---
 
@@ -962,7 +964,7 @@ Detalle de espaciado y tamaños (diseño → contrato): gap de la marca 10 → 8
 | REQ-7 estado y botón | Estados de la página, botón principal, clic en el botón |
 | REQ-8 pasos en vivo | Barra de pasos, tick de 3.5 s |
 | REQ-9 información clave y resumen | Mosaicos de información clave, resumen de hoy |
-| REQ-10 historial, filtros, páginas, CSV | Historial, CSV |
+| REQ-10 historial, filtros, páginas, CSV | Historial, CSV; columna Detalle de un corte entre pasos (A-27; cierre de huecos 25-23, decisión del orquestador del 2026-10-30) |
 | REQ-11 el inicio abre el panel | Marca y «Panel» apuntan a `/ejecucion.html` (la redirección de `/` es del servidor) |
 | REQ-12 avisos y hora de México | Avisos, reglas de aviso, formatos |
 | D-01, D-03 | Design System, restricciones técnicas 1, 4 y 5 |
