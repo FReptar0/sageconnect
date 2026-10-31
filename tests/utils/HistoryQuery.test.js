@@ -477,3 +477,77 @@ describe('HistoryQuery — formatos y CSV', () => {
         expect(HQ.escapeCsvCell(42)).toBe('42');
     });
 });
+
+// 25-23: el registro compacto de un corte entre pasos trae el último paso que empezó (afterStep, afterCompany, afterPosition); el CSV no cambia.
+describe('HistoryQuery — corte entre pasos (25-23)', () => {
+    const { SOURCELESS_ERROR_CODES, INCOMPLETE_STEPS_TEXT } = require('../../src/utils/HistoryStore');
+    const paso = (step, tenant, i, fin = true) => ({
+        step,
+        tenant,
+        startedAt: `2026-10-27T17:4${i}:00.000Z`,
+        finishedAt: fin ? `2026-10-27T17:4${i}:30.000Z` : null,
+        error: null,
+    });
+    const corte = (errors, steps) => ({
+        operationId: 'op-corte',
+        startedAt: '2026-10-27T17:40:00.000Z',
+        finishedAt: '2026-10-27T17:54:00.000Z',
+        success: false,
+        errors,
+        summary: errors[0],
+        stuckOnStep: null,
+        stuckOnTenant: null,
+        steps,
+    });
+    const cuatro = HQ.CYCLE_STEPS.slice(0, 4).map((s, i) => paso(s, 'T1', i));
+    const despues = (c) => [c.afterStep, c.afterCompany, c.afterPosition];
+
+    test('Q-25: corte por tiempo después de Pagos → el último paso que empezó, con su base y su posición; failedStep sigue en null', () => {
+        const c = HQ.toCompactRecord(corte(['Timeout'], cuatro), T1);
+        expect(despues(c)).toEqual(['uploadPayments', 'COPDAT', 4]);
+        expect([c.stepsOk, c.stepsTotal]).toEqual([4, 8]);
+        expect([c.failedStep, c.failedCompany, c.failedReason]).toEqual([null, null, 'Timeout']);
+    });
+
+    test('Q-26: cuentan los textos de corte de HistoryStore.js; con el importador terminado, el importador es el último', () => {
+        for (const texto of [...SOURCELESS_ERROR_CODES, INCOMPLETE_STEPS_TEXT]) {
+            expect(despues(HQ.toCompactRecord(corte([texto], cuatro), T1))).toEqual(['uploadPayments', 'COPDAT', 4]);
+        }
+        const todos = HQ.CYCLE_STEPS.map((s, i) => paso(s, 'T1', i)).concat([paso(HQ.IMPORTER_STEP, null, 7)]);
+        expect(despues(HQ.toCompactRecord(corte(['ManualForceRelease'], todos), T1))).toEqual(['startChildProcess', null, 8]);
+    });
+
+    test('Q-27: con dos empresas, la posición de la barra (7 por empresa, en el orden configurado); una empresa no configurada no cuenta', () => {
+        const dos = [{ id: 'T1', database: 'COPDAT' }, { id: 'T2', database: 'OTRA' }];
+        const pasos = HQ.CYCLE_STEPS.map((s, i) => paso(s, 'T1', i)).concat(HQ.CYCLE_STEPS.slice(0, 4).map((s, i) => paso(s, 'T2', i)));
+        const c = HQ.toCompactRecord(corte(['Timeout'], pasos), dos);
+        expect(despues(c)).toEqual(['uploadPayments', 'OTRA', 11]);
+        expect(c.stepsTotal).toBe(15);
+        const conAjena = cuatro.concat([paso('createPurchaseOrders', 'T9', 5)]);
+        expect(despues(HQ.toCompactRecord(corte(['Timeout'], conAjena), T1))).toEqual(['uploadPayments', 'COPDAT', 4]);
+    });
+
+    test('Q-28: lo que hoy es correcto no cambia: sin corte, sin pasos, con paso con error, atorado o abierto, y correcto', () => {
+        const ninguno = [null, null, null];
+        expect(despues(HQ.toCompactRecord(corte(['Timeout extra'], cuatro), T1))).toEqual(ninguno);
+        expect(despues(HQ.toCompactRecord(corte(['Timeout'], []), T1))).toEqual(ninguno);
+        expect(despues(HQ.toCompactRecord(corte(['Licencia inactiva'], cuatro), T1))).toEqual(ninguno);
+        const req2 = HQ.toCompactRecord(registroReq2(), T1);
+        expect(despues(req2)).toEqual(ninguno);
+        expect(req2.failedStep).toBe('downloadCFDI');
+        const abierto = cuatro.concat([paso('createPurchaseOrders', 'T1', 4, false)]);
+        const atorado = HQ.toCompactRecord({ ...corte(['Timeout'], abierto), stuckOnStep: 'createPurchaseOrders', stuckOnTenant: 'T1' }, T1);
+        expect(despues(atorado)).toEqual(ninguno);
+        expect(atorado.failedStep).toBe('createPurchaseOrders');
+        const liberado = HQ.toCompactRecord(corte(['ManualForceRelease'], abierto), T1);
+        expect(despues(liberado)).toEqual(ninguno);
+        expect(liberado.failedStep).toBe('createPurchaseOrders');
+        expect(despues(HQ.toCompactRecord(crearRegistros().find((r) => r.operationId === 'h12'), TENANTS))).toEqual(ninguno);
+    });
+
+    test('Q-29: el CSV no cambia: «Paso con error» y «Empresa» vacíos y «Pasos correctos» dice hasta dónde llegó', () => {
+        const fila = HQ.historyToCsv([corte(['Timeout'], cuatro)], {}, AHORA_FIJO, T1).slice(1).split('\r\n')[1];
+        expect(fila).toBe('27/10/2026 11:40:00,27/10/2026 11:54:00,—,14 min 00 s,840,4,8,Con error,,,Timeout,op-corte');
+        expect(HQ.CSV_HEADERS).toHaveLength(12);
+    });
+});

@@ -426,3 +426,24 @@ describe('estado.js — registro cortado (E-15, WR-102)', () => {
         expect(t.avisoFin({ registro: r, op8: '4d9e0b71' }).cuerpo).not.toContain('No corrió ningún paso');
     });
 });
+
+// 25-23: la columna Detalle sale del registro compacto del servidor y dice lo mismo que la parte A de la franja; al final y sin guarda().
+describe('textos.js — columna Detalle de un corte entre pasos (E-20, 25-23)', () => {
+    const HQ = require('../../src/utils/HistoryQuery');
+    const SERVIDOR = [{ id: TEN, database: 'COPDAT' }];
+    const r = { operationId: OP2, startedAt: '2026-10-27T17:45:00Z', finishedAt: '2026-10-27T17:59:00Z', success: false, source: 'cron', errors: ['Timeout'], steps: okHasta(4) };
+    const parteA = (registro, empresas) => e.textoFranja({ registro, derivado: p.deRegistro(registro, empresas) })[0].texto;
+
+    test('E-20: «Después del paso N de T, …» con el compacto del servidor, igual que la franja; «No corrió ningún paso» solo sin pasos', () => {
+        const una = 'Después del paso 4 de 8, Pagos: se agotó el tiempo máximo de la ejecución';
+        expect(t.textoDetalleFila(HQ.toCompactRecord(r, SERVIDOR))).toBe(una);
+        expect(parteA(r, UNA)).toBe(una + '.');
+        const c2 = HQ.toCompactRecord(r, SERVIDOR.concat([{ id: 'otro', database: 'OTRA' }]));
+        const dos = 'Después del paso 4 de 15, Pagos (COPDAT): se agotó el tiempo máximo de la ejecución';
+        expect(t.textoDetalleFila(c2, { varias: true })).toBe(dos);
+        expect(parteA(r, UNA.concat([{ id: 'otro', base: 'OTRA' }]))).toBe(dos + '.');
+        const m = { ...r, errors: ['ManualForceRelease'], steps: okHasta(7).concat([S('startChildProcess', null, '46:00', '46:30')]) };
+        expect(t.textoDetalleFila(HQ.toCompactRecord(m, SERVIDOR))).toBe('Después del paso 8 de 8, Registro en Sage: se liberó a mano');
+        expect(t.textoDetalleFila(HQ.toCompactRecord({ ...r, steps: [] }, SERVIDOR))).toBe('No corrió ningún paso: se agotó el tiempo máximo de la ejecución');
+    });
+});

@@ -1,5 +1,5 @@
 /**
- * Prueba de humo del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17, 25-18, 25-19, 25-21 y 25-22).
+ * Prueba de humo del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17, 25-18, 25-19, 25-21, 25-22 y 25-23).
  *
  * Por cada escenario levanta la vista previa (tests/helpers/panel-preview.js) en
  * 127.0.0.1 con un puerto libre, abre la página con Chrome sin ventana
@@ -51,6 +51,10 @@
  * …» en la franja y en la fila desplegada, y esa fila no lleva «Mensaje del
  * servicio» para los textos de corte. DETALLE_AUSENTES lista lo que la fila
  * desplegada no debe decir; la columna Detalle de la fila cerrada es de 25-23.
+ *
+ * 25-23: en corte-entre, la columna Detalle de la fila cerrada (su title) dice
+ * «Después del paso 4 de 8, Pagos: …» y «No corrió ningún paso» ya no está en
+ * ninguna parte de la página (AUSENTES).
  *
  * Salida: 0 si todos pasan, 1 si alguno falla, 3 si no encuentra Chrome.
  * Uso: node tests/helpers/panel-smoke.js [--escenario nombre] [--recursos] [--guardar-dom carpeta]
@@ -193,6 +197,9 @@ const DETALLE = {
 };
 // 25-22: textos que no deben estar dentro de la fila desplegada (la columna Detalle de la fila cerrada los cambia 25-23).
 const DETALLE_AUSENTES = { 'corte-entre': ['No corrió ningún paso'] };
+// 25-23: la columna Detalle de la fila cerrada nombra el último paso que empezó, y «No corrió ningún paso» no está en ninguna parte.
+ESPERADOS['corte-entre'].push('title="Después del paso 4 de 8, Pagos: se agotó el tiempo máximo de la ejecución"');
+AUSENTES['corte-entre'].push('No corrió ningún paso');
 
 /** Opciones de la vista previa por escenario (scripts que inyecta en la página). */
 const OPCIONES = { clic: { conClic: true }, 'historial-abierto': { conAbrir: true }, 'historial-semana': { conSemana: true } };
