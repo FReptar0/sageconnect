@@ -210,9 +210,63 @@ function firstError(record) {
 }
 
 /**
+ * Último paso que empezó en un registro cortado (cierre de huecos 25-23; decisión de
+ * Yahir del 2026-10-30, «Después del paso N… (Recomendado)»), para que la columna
+ * Detalle diga lo mismo que la franja. Cortado, como en el panel: `errors` trae
+ * exactamente Timeout o ManualForceRelease, o un texto que empieza con «Pasos
+ * incompletos» (SOURCELESS_ERROR_CODES e INCOMPLETE_STEPS_TEXT de HistoryStore.js,
+ * que requiere a este módulo: requerirlo aquí sería un ciclo).
+ * La posición es la de la barra de pasos (25-UI-SPEC, reglas de derivación 1 y 2):
+ * las empresas en el orden de `tenants` (sin configurar, las de los pasos de empresa
+ * en orden de aparición; sin ninguna, una sola), 7 pasos cada una y el importador al
+ * final. Un paso o una empresa fuera de esa lista no cuenta.
+ * @param {Object} record
+ * @param {Array} steps - los pasos del registro (solo objetos).
+ * @param {Array} tenants
+ * @returns {{step: string, company: string|null, position: number}|null} null si el
+ * registro no es un corte o si ningún paso que cuenta empezó.
+ */
+function lastStepBeforeCut(record, steps, tenants) {
+    const cut = /^(?:Timeout|ManualForceRelease)$|^Pasos incompletos/;
+    if (!Array.isArray(record.errors) || !record.errors.some((e) => cut.test(e))) return null;
+    let ids = Array.isArray(tenants)
+        ? tenants.filter((t) => t && typeof t.id === 'string' && t.id !== '').map((t) => t.id)
+        : [];
+    if (ids.length === 0) {
+        for (const s of steps) {
+            if (CYCLE_STEPS.includes(s.step) && s.tenant !== null && s.tenant !== undefined && !ids.includes(s.tenant)) {
+                ids.push(s.tenant);
+            }
+        }
+    }
+    if (ids.length === 0) ids = [null];
+    let last = null;
+    for (const s of steps) {
+        if (!s.startedAt) continue;
+        // Sin tenant es lo mismo que tenant null, como en el panel.
+        const tenant = s.tenant === undefined ? null : s.tenant;
+        let position = 0;
+        if (s.step === IMPORTER_STEP && tenant === null) {
+            position = CYCLE_STEPS.length * ids.length + 1;
+        } else if (CYCLE_STEPS.includes(s.step) && ids.includes(tenant)) {
+            position = ids.indexOf(tenant) * CYCLE_STEPS.length + CYCLE_STEPS.indexOf(s.step) + 1;
+        }
+        if (position > 0 && (last === null || position > last.position)) {
+            last = { step: s.step, company: companyOf(tenant, tenants), position };
+        }
+    }
+    return last;
+}
+
+/**
  * Registro compacto para la tabla (D-15): sin la lista de pasos ni ids de empresa.
  * Prioridad del paso con error: (1) el primer paso con error; (2) el paso atorado
  * de un tiempo agotado; (3) el último paso abierto de un registro fallido; (4) ninguno.
+ * afterStep, afterCompany y afterPosition (cierre de huecos 25-23): el último paso que
+ * empezó, su base y su posición en la barra de pasos. Solo se llenan en el caso (4) de
+ * un registro cortado en el que empezó al menos un paso (lastStepBeforeCut); en
+ * cualquier otro caso van en null. failedStep, failedCompany y failedReason no
+ * cambian, y el CSV no usa los campos nuevos.
  * @param {Object} record
  * @param {Array} tenants
  * @returns {Object}
@@ -245,6 +299,7 @@ function toCompactRecord(record, tenants) {
     let failedStep = null;
     let failedCompany = null;
     let failedReason = null;
+    let after = null;
     const withError = steps.find((s) => s.error);
     const open = steps.filter((s) => s.finishedAt === null || s.finishedAt === undefined);
     if (withError) {
@@ -262,10 +317,14 @@ function toCompactRecord(record, tenants) {
         failedReason = firstError(r);
     } else if (!success) {
         failedReason = firstError(r);
+        after = lastStepBeforeCut(r, steps, tenants);
     }
     compact.failedStep = failedStep;
     compact.failedCompany = failedCompany;
     compact.failedReason = replaceTenantIds(failedReason, tenants);
+    compact.afterStep = after ? after.step : null;
+    compact.afterCompany = after ? after.company : null;
+    compact.afterPosition = after ? after.position : null;
     return compact;
 }
 

@@ -33,7 +33,9 @@ export function avisoFin({ registro: r, source, op8, derivado, varias, sinRegist
 export function textoDetalleFila(c, { varias, enCurso: d } = {}) {
     const n = d?.posicionActual, k = (Array.isArray(c?.errors) ? c.errors.length : 0) - 1;
     return n ? 'Paso ' + n + ' de ' + d.total + ': ' + d.segmentos[n - 1].nombre : c?.success !== false ? '—'
-        : c.failedStep ? conEmpresa(c, varias) + ': ' + motivoLargo(c.failedReason) + (k > 0 ? ' · y ' + k + ' más' : '') : NINGUNO + motivoLargo(c.failedReason);
+        : c.failedStep ? conEmpresa(c, varias) + ': ' + motivoLargo(c.failedReason) + (k > 0 ? ' · y ' + k + ' más' : '')
+        // 25-23: en un corte entre pasos, el último paso que empezó (afterStep del registro compacto), como en la franja.
+        : (c.afterStep ? 'Después del paso ' + c.afterPosition + ' de ' + c.stepsTotal + ', ' + conEmpresa({ failedStep: c.afterStep, failedCompany: c.afterCompany }, varias) + ': ' : NINGUNO) + motivoLargo(c.failedReason);
 }
 
 export const lineaDetalle = r => ['Operación ' + r.operationId, etiquetaOrigen(r.source, 'enCurso') && etiquetaOrigen(r.source),
