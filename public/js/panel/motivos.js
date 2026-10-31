@@ -9,7 +9,9 @@ const TABLA = [
     [RegExp('^Child process timeout after ' + LIM), x => 'el registro en Sage no terminó en ' + limiteLegible(x[1]) + ' y se detuvo', AGOTADO],
     [/Child process failed with code (-?\w+)/, x => 'el registro en Sage terminó con el código ' + x[1], x => 'código ' + x[1]],
     [/^Timeout$/, 'se agotó el tiempo máximo de la ejecución', 'tiempo máximo agotado'],
-    [/^ManualForceRelease$/, 'se liberó a mano', 'liberada a mano']
+    [/^ManualForceRelease$/, 'se liberó a mano', 'liberada a mano'],
+    // INCOMPLETE_STEPS_TEXT de HistoryStore.js (25-22): solo el texto exacto.
+    [/^Pasos incompletos: la ejecución siguió después de soltar el candado$/, 'la ejecución siguió después de soltar el candado', 'pasos sin registrar']
 ];
 
 function motivo(mensaje, i, vacio, otro) {

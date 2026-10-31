@@ -1,7 +1,7 @@
 import { horaMx, horaCortaMx, fechaCortaMx, fechaHoraMx, fechaCompletaMx, claveDiaMx, duracion, duracionFutura } from './formatos.js';
 import { motivoLargo, motivoCorto, recortar } from './motivos.js';
 import { etiquetaOrigen } from './historial.js';
-import { nombrePaso, primerError, masErrores, nombreCon, deRegistro, duracionDe } from './pasos.js';
+import { nombrePaso, primerError, masErrores, nombreCon, deRegistro, duracionDe, despuesDe, motivoDelRegistro } from './pasos.js';
 
 const aviso = (tipo, titulo, cuerpo) => ({ tipo, titulo, cuerpo });
 const cuando = (v, a) => claveDiaMx(v) === claveDiaMx(a) ? horaMx(v) : fechaHoraMx(v);
@@ -24,10 +24,10 @@ export function avisoFin({ registro: r, source, op8, derivado, varias, sinRegist
     const op = 'Operación ' + op8, manual = (r?.source || source) == 'manual';
     if (!r) return !manual ? null : sinRegistro ? aviso('error', 'La ejecución no terminó', op + '. Se interrumpió antes de terminar, por ejemplo por un reinicio del servicio, y no quedó en el historial.')
         : aviso('info', 'La ejecución terminó', op + '. Revisa su resultado en el historial.');
-    const d = derivado || deRegistro(r), s = primerError(d), k = masErrores(r, d);
+    const d = derivado || deRegistro(r), s = primerError(d), k = masErrores(r, d), v = varias ?? d.grupos.length > 1;
     if (r.success !== false) return manual ? aviso('exito', 'Ejecución terminada sin errores', op + ' · ' + d.correctos + ' de ' + d.total + ' pasos en ' + duracion(duracionDe(r)) + '.') : null;
-    return aviso('error', 'La ejecución terminó con error', op + ' · ' + (s ? nombreCon(s, varias ?? d.grupos.length > 1) + ': ' : NINGUNO)
-        + recortar(motivoLargo(s ? s.error : Array.isArray(r.errors) ? r.errors[0] : null), 200) + '.' + (k ? ' Hay ' + k + ' más en el historial.' : ''));
+    return aviso('error', 'La ejecución terminó con error', op + ' · ' + (s ? nombreCon(s, v) + ': ' : despuesDe(r, d, v) || NINGUNO)
+        + recortar(motivoLargo(s ? s.error : motivoDelRegistro(r)), 200) + '.' + (k ? ' Hay ' + k + ' más en el historial.' : ''));
 }
 
 export function textoDetalleFila(c, { varias, enCurso: d } = {}) {

@@ -4,7 +4,7 @@ import { horaMx, fechaHoraMx, duracion } from './formatos.js';
 import { motivoLargo, ocultarIdsEmpresa } from './motivos.js';
 import { FILTROS, etiquetaOrigen, totalPaginas, ventanaPaginas, textoRango, incluyeFilaEnCurso, textoVacio } from './historial.js';
 import { rangoDia } from './rangos.js';
-import { deRegistro, nombreCon, duracionDe } from './pasos.js';
+import { deRegistro, nombreCon, duracionDe, esCorte, despuesDe, motivoDelRegistro } from './pasos.js';
 import { textoDetalleFila, lineaDetalle, etiquetaDespliegue } from './textos.js';
 import { BarraPasos } from './componentes.js';
 
@@ -24,10 +24,10 @@ export function DetalleEjecucion({ fin, detalle: x, empresas, varias, ahoraMs, o
     if (x?.estado != 'listo') return 'Cargando pasos…';
     const r = x.registros.find(g => g.finishedAt == fin) || x.registros[0], d = Array.isArray(r.steps) && deRegistro(r, empresas);
     let l = d ? [...d.segmentos.filter(s => s.estado == 'error'), ...d.erroresExtra] : [];
-    if (!l.length && r.success === false) l = [{ error: r.errors?.[0] }];
+    if (!l.length && r.success === false) l = [{ error: motivoDelRegistro(r) }];
     return [html`<p class="sc-detalle__linea">${lineaDetalle(r)}</p>`, d ? html`<${BarraPasos} derivado=${d} ahoraMs=${ahoraMs} />` : html`<p>Esta ejecución no tiene el detalle de sus pasos.</p>`, ...l.map(s => {
         const e = s.error, m = motivoLargo(e);
-        return html`<div class="sc-detalle__error">${(s.nombre ? (s.posicion ? 'Paso ' + s.posicion + ' de ' + d.total + ', ' : '') + nombreCon(s, varias) + ': ' : 'No corrió ningún paso: ') + m}.${e && m != e
+        return html`<div class="sc-detalle__error">${(s.nombre ? (s.posicion ? 'Paso ' + s.posicion + ' de ' + d.total + ', ' : '') + nombreCon(s, varias) + ': ' : despuesDe(r, d, varias) || 'No corrió ningún paso: ') + m}.${e && m != e && !esCorte(e)
             && html`<span class="sc-detalle__original">Mensaje del servicio: ${ocultarIdsEmpresa(e, empresas)}</span>`}</div>`;
     })];
 }

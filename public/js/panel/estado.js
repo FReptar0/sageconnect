@@ -1,7 +1,7 @@
 import { horaMx, horaCortaMx, fechaHoraMx, claveDiaMx, duracion } from './formatos.js';
 import { motivoLargo, recortar } from './motivos.js';
 import { etiquetaOrigen } from './historial.js';
-import { estaImportando, primerError, masErrores, nombreCon, deRegistro, duracionDe } from './pasos.js';
+import { estaImportando, primerError, masErrores, nombreCon, deRegistro, duracionDe, motivoCorte, despuesDe, motivoDelRegistro } from './pasos.js';
 
 const LISTO = 'Listo para ejecutar';
 const SOLO = ' El panel vuelve a intentarlo solo.';
@@ -41,17 +41,20 @@ export function textoResumenPasos({ derivado: d, enCurso, transcurridoMs, duraci
     if (sinEjecuciones || !d) return SIN_REG;
     if (enCurso) return 'Paso ' + (d.posicionActual || 1) + ' de ' + d.total + ' · lleva ' + duracion(transcurridoMs);
     const n = d.noCorrio, c = d.correctos + ' de ' + d.total + ' correctos';
-    return d.conError || n ? une([c, d.conError && d.conError + ' con error', n && n + (n > 1 ? ' no corrieron' : ' no corrió')]) : c + ' · ' + duracion(duracionMs);
+    // Un registro cortado es una ejecución con error: nunca lleva la duración.
+    return d.conError || n || d.cortado ? une([c, d.conError && d.conError + ' con error', n && n + (n > 1 ? ' no corrieron' : ' no corrió')]) : c + ' · ' + duracion(duracionMs);
 }
 
 export function textoFranja({ registro: r, derivado, varias } = {}) {
     r ||= {};
-    const d = derivado || deRegistro(r), s = primerError(d), k = masErrores(r, d), out = [];
+    const d = derivado || deRegistro(r), s = primerError(d), k = masErrores(r, d), v = varias ?? d.grupos.length > 1, a = !s && despuesDe(r, d, v), out = [];
     const p = (texto, fuerte = false) => out.push({ texto, fuerte });
     const g = s && d.grupos.find(x => x.segmentos.includes(s));
-    p((s ? (s.posicion ? 'Paso ' + s.posicion + ' de ' + d.total + ', ' : '') + nombreCon(s, varias ?? d.grupos.length > 1) + ': ' : 'No corrió ningún paso: ')
-        + recortar(motivoLargo(s ? s.error : Array.isArray(r.errors) ? r.errors[0] : null), 200) + '.', true);
-    if (g) {
+    p((s ? (s.posicion ? 'Paso ' + s.posicion + ' de ' + d.total + ', ' : '') + nombreCon(s, v) + ': ' : a || 'No corrió ningún paso: ')
+        + recortar(motivoLargo(s ? s.error : motivoDelRegistro(r)), 200) + '.', true);
+    // WR-102: en un corte, B y C se cambian por una sola frase, que también va después de A'.
+    if (motivoCorte(r) && (g || a)) p('Lo que la ejecución hizo después del corte no quedó registrado.');
+    else if (g) {
         const nc = g.segmentos.filter(x => x.estado == 'nocorrio' && x.posicion > s.posicion), de = s.base ? ' de ' + s.base : '';
         const i = { correcto: 0, error: 1 }[d.importador.estado] ?? 2;
         p(nc[0] ? (nc[1] ? 'Los pasos ' + nc[0].posicion + ' a ' + nc.at(-1).posicion + de + ' no corrieron; ' : 'El paso ' + nc[0].posicion + de + ' no corrió; ') + 'e' + SAGE + ['sí.', TAMBIEN, 'tampoco corrió.'][i]

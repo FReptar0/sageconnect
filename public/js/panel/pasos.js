@@ -12,7 +12,14 @@ export function ultimoPasoAbierto(sp) {
 
 export const estaImportando = sp => (ultimoPasoAbierto(sp) || {}).step === 'startChildProcess';
 
-export function derivarPasos({ steps, empresas, enCurso, motivoRegistro } = {}) {
+// Textos de corte; el de pasos incompletos lo escribe HistoryStore.js (INCOMPLETE_STEPS_TEXT).
+const CORTE = /^(?:Timeout|ManualForceRelease)$|^Pasos incompletos/;
+export const esCorte = e => CORTE.test(e);
+export const motivoCorte = r => r && Array.isArray(r.errors) ? r.errors.find(esCorte) : undefined;
+// Regla 3 de la UI-SPEC: el motivo del registro es el del corte, si lo hay; si no, el primer error.
+export const motivoDelRegistro = r => motivoCorte(r) || (r && Array.isArray(r.errors) ? r.errors[0] : undefined);
+
+export function derivarPasos({ steps, empresas, enCurso, motivoRegistro, cortado } = {}) {
     const L = Array.isArray(steps) ? steps.filter(s => s && typeof s == 'object') : null;
     const segmentos = [];
     const cuenta = e => segmentos.filter(s => s.estado == e).length;
@@ -38,8 +45,13 @@ export function derivarPasos({ steps, empresas, enCurso, motivoRegistro } = {}) 
         }) };
     });
     const importador = seg(PASO_IMPORTADOR, { id: null, base: null });
+    // WR-102: en un registro cortado, lo que no tiene entrada después del último paso que empezó no se sabe.
+    if (cortado) {
+        const u = Math.max(0, ...segmentos.filter(s => s.inicio).map(s => s.posicion));
+        for (const s of segmentos) if (s.estado == 'nocorrio' && s.posicion > u) s.estado = 'sindatos';
+    }
     const actual = segmentos.find(s => s.estado == 'curso') || segmentos.find(s => s.estado == 'pendiente');
-    return { grupos, importador, segmentos, total: segmentos.length, correctos: cuenta('correcto'), conError: cuenta('error'), noCorrio: cuenta('nocorrio'),
+    return { grupos, importador, segmentos, total: segmentos.length, correctos: cuenta('correcto'), conError: cuenta('error'), noCorrio: cuenta('nocorrio'), cortado: !!cortado,
         posicionActual: enCurso && L ? actual?.posicion ?? segmentos.length : null,
         erroresExtra: (L || []).filter(s => s.error && !enCatalogo(s.step)).map(s => ({ clave: s.step, nombre: s.step, empresaId: s.tenant ?? null, base: null, error: s.error, posicion: null })) };
 }
@@ -47,5 +59,10 @@ export function derivarPasos({ steps, empresas, enCurso, motivoRegistro } = {}) 
 export const primerError = d => d && (d.segmentos.find(s => s.estado == 'error') || d.erroresExtra[0]) || null;
 export const masErrores = (r, d) => Math.max(1, r && Array.isArray(r.errors) ? r.errors.length : 0, d ? d.conError + d.erroresExtra.length : 0) - 1;
 export const nombreCon = (s, varias) => s.nombre + (varias && s.base ? ' (' + s.base + ')' : '');
-export const deRegistro = (r, empresas) => derivarPasos({ steps: r && r.steps, empresas, motivoRegistro: r && Array.isArray(r.errors) ? r.errors[0] : undefined });
+// Decisión de Yahir del 2026-10-30 («Después del paso N…»): en un corte, el último paso que empezó.
+export function despuesDe(r, d, varias) {
+    const u = motivoCorte(r) && d && d.segmentos.filter(s => s.inicio).at(-1);
+    return u ? 'Después del paso ' + u.posicion + ' de ' + d.total + ', ' + nombreCon(u, varias) + ': ' : '';
+}
+export const deRegistro = (r, empresas) => derivarPasos({ steps: r && r.steps, empresas, cortado: !!motivoCorte(r), motivoRegistro: motivoDelRegistro(r) });
 export const duracionDe = r => Number.isFinite(r.durationMs) ? r.durationMs : Date.parse(r.finishedAt) - Date.parse(r.startedAt);
