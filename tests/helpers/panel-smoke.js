@@ -1,5 +1,5 @@
 /**
- * Prueba de humo del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17, 25-18, 25-19 y 25-21).
+ * Prueba de humo del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17, 25-18, 25-19, 25-21 y 25-22).
  *
  * Por cada escenario levanta la vista previa (tests/helpers/panel-preview.js) en
  * 127.0.0.1 con un puerto libre, abre la página con Chrome sin ventana
@@ -44,6 +44,13 @@
  * petición al API (IN-101), tampoco la repetición pendiente de la consulta de
  * estado que deja el clic con otra en vuelo, con la marca ocultas- que escribe
  * la sonda; al volver a verse, la consulta sigue y ve la operación del clic.
+ *
+ * 25-22: cortado y corte-entre revisan el registro cortado (WR-102): después
+ * del corte los pasos se ven «—» y no «No corrió», la franja lleva una sola
+ * frase en lugar de B y C, un corte entre pasos dice «Después del paso N de T,
+ * …» en la franja y en la fila desplegada, y esa fila no lleva «Mensaje del
+ * servicio» para los textos de corte. DETALLE_AUSENTES lista lo que la fila
+ * desplegada no debe decir; la columna Detalle de la fila cerrada es de 25-23.
  *
  * Salida: 0 si todos pasan, 1 si alguno falla, 3 si no encuentra Chrome.
  * Uso: node tests/helpers/panel-smoke.js [--escenario nombre] [--recursos] [--guardar-dom carpeta]
@@ -131,9 +138,23 @@ Object.assign(ESPERADOS, {
 });
 // 25-21 (IN-101): con la pestaña oculta no sale ninguna petición al API; al volver a verse, la consulta sigue.
 ESPERADOS['oculta-tras-clic'] = ['ocultas-0', 'Ejecución iniciada', 'Sincronizando…', 'En línea'];
+// 25-22 (WR-102): el registro cortado; en corte-entre, el corte cayó entre dos pasos (sin paso abierto).
+Object.assign(ESPERADOS, {
+    cortado: [
+        'La última ejecución terminó con error', 'Paso 2 de 8, Facturas: la ejecución siguió después de soltar el candado.',
+        'Lo que la ejecución hizo después del corte no quedó registrado.', '1 de 8 correctos · 1 con error', 'Error · pasos sin registrar',
+        'aria-expanded="true"',
+    ],
+    'corte-entre': [
+        'La última ejecución terminó con error', '<b>Después del paso 4 de 8, Pagos: se agotó el tiempo máximo de la ejecución.</b>',
+        'Lo que la ejecución hizo después del corte no quedó registrado.', '4 de 8 correctos', 'aria-expanded="true"',
+    ],
+});
 
 /** Textos que deben aparecer al menos n veces. */
 const MINIMOS = { error: [['No corrió', 5]], listo: [['class="sc-despliegue"', 10]] };
+// 25-22 (WR-102): «—» después del corte, en la tarjeta y en la fila abierta.
+Object.assign(MINIMOS, { cortado: [['<span class="sc-seg__sub">—</span>', 12]], 'corte-entre': [['<span class="sc-seg__sub">—</span>', 8]] });
 
 /** Textos que ya no deben estar cuando la página terminó de cargar. */
 const AUSENTES = {
@@ -150,6 +171,8 @@ const AUSENTES = {
     'resumen-falla': ['Leyendo el resultado de la última ejecución…'],
     medianoche: ['21–1 de 1', 'No hay ejecuciones hoy'],
     'pagina-vacia': ['21–12 de 12', 'No hay ejecuciones hoy'],
+    cortado: ['no corrieron', 'tampoco corrió', '<span class="sc-seg__sub">No corrió</span>', 'Mensaje del servicio'],
+    'corte-entre': ['no corrieron', 'tampoco corrió', '<span class="sc-seg__sub">No corrió</span>', 'Mensaje del servicio', '4 de 8 correctos · '],
 };
 
 /** W-04: textos dentro de la fila desplegada (la primera terminada del escenario de error). */
@@ -159,10 +182,22 @@ const DETALLE = {
         'OC nuevas', 'Cambios en OC', 'Cierre de OC', 'Registro en Sage',
         'Paso 2 de 8, Facturas: el portal no respondió en 30 s.', 'Mensaje del servicio: timeout of 30000ms exceeded',
     ],
+    cortado: [
+        'Operación 3a5c7e9b-1d2f-4b6a-8c0e-2f4a6c8e0b1d', 'Paso 2 de 8, Facturas: la ejecución siguió después de soltar el candado.',
+        '<span class="sc-seg__sub">—</span>',
+    ],
+    'corte-entre': [
+        'Operación 7c9e1a3b-5d7f-4b9c-8e0a-2c4e6a8c0e2a', 'Después del paso 4 de 8, Pagos: se agotó el tiempo máximo de la ejecución.',
+        '<span class="sc-seg__sub">—</span>',
+    ],
 };
+// 25-22: textos que no deben estar dentro de la fila desplegada (la columna Detalle de la fila cerrada los cambia 25-23).
+const DETALLE_AUSENTES = { 'corte-entre': ['No corrió ningún paso'] };
 
 /** Opciones de la vista previa por escenario (scripts que inyecta en la página). */
 const OPCIONES = { clic: { conClic: true }, 'historial-abierto': { conAbrir: true }, 'historial-semana': { conSemana: true } };
+// 25-22 (WR-102): las dos abren la primera fila terminada, que es la del corte.
+Object.assign(OPCIONES, { cortado: { conAbrir: true }, 'corte-entre': { conAbrir: true } });
 
 const PROHIBIDOS = ['Cargando el panel…', 'undefined', 'NaN', '[object Object]', TENANTS[0].id];
 
@@ -213,7 +248,7 @@ function revisar(escenario, dom, origen) {
     }
     for (const t of PROHIBIDOS) if (texto.includes(t)) problemas.push('contiene «' + t + '»');
     for (const t of AUSENTES[escenario] || []) if (texto.includes(t)) problemas.push('todavía dice «' + t + '»');
-    if (DETALLE[escenario]) problemas.push(...revisarDetalle(texto, DETALLE[escenario]));
+    if (DETALLE[escenario]) problemas.push(...revisarDetalle(texto, DETALLE[escenario], DETALLE_AUSENTES[escenario]));
     let recursos = [];
     const m = /<pre id="__recursos">([\s\S]*?)<\/pre>/.exec(dom);
     if (!m) {
@@ -231,11 +266,12 @@ function revisar(escenario, dom, origen) {
     return { problemas, recursos };
 }
 
-/** La fila desplegada: su celda sc-detalle trae los textos y el botón abierto apunta (aria-controls) a su <tr>. */
-function revisarDetalle(texto, textos) {
+/** La fila desplegada: su celda sc-detalle trae los textos, no trae los ausentes, y el botón abierto apunta (aria-controls) a su <tr>. */
+function revisarDetalle(texto, textos, ausentes = []) {
     const td = /<td\b[^>]*\bclass="sc-detalle"[^>]*>([\s\S]*?)<\/td>/.exec(texto);
     if (!td) return ['no está la fila desplegada (<td class="sc-detalle">)'];
     const problemas = textos.filter((t) => !td[1].includes(t)).map((t) => 'la fila desplegada no dice «' + t + '»');
+    for (const t of ausentes) if (td[1].includes(t)) problemas.push('la fila desplegada todavía dice «' + t + '»');
     const boton = /<button\b[^>]*aria-expanded="true"[^>]*>/.exec(texto);
     const destino = boton && /aria-controls="([^"]+)"/.exec(boton[0]);
     if (!destino) problemas.push('el botón abierto no tiene aria-controls');

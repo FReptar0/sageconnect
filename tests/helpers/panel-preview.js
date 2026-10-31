@@ -1,5 +1,5 @@
 /**
- * Vista previa local del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17, 25-18, 25-19 y 25-21).
+ * Vista previa local del panel de ejecución (fase 25, planes 25-10, 25-11, 25-17, 25-18, 25-19, 25-21 y 25-22).
  *
  * Servidor de pruebas con datos inventados: sirve public/ejecucion.html con una
  * llave de prueba inyectada, los módulos de /js con su MIME por extensión (como
@@ -41,6 +41,13 @@
  *   pestaña de 1.1 s a 5 s. A los 8.5 s la sonda dice cuántas peticiones al API
  *   salieron con la pestaña oculta: ni la repetición pendiente de la consulta
  *   ni las lecturas de su respuesta deben salir.
+ * - 25-22 (WR-102): cortado y corte-entre son registros fijos del lado del
+ *   servidor, sin temporizadores. cortado es la ejecución de la revisión:
+ *   empezó a las 11:30 de México, el auto-release la cortó a los 14 min con
+ *   Facturas abierto (un registro con Timeout) y terminó a los 25 (el registro
+ *   final, con el texto de pasos incompletos de HistoryStore.js). corte-entre
+ *   empezó a las 11:40 y el auto-release la cortó a los 14 min, después de que
+ *   terminó Pagos y antes de que empezara OC nuevas: sin paso abierto.
  * - Reloj propio anclado en AHORA_FIJO del conjunto fijo (27/10/2026 12:00 de
  *   México): lo usan meta.timestamp, health, nextRun, las operaciones simuladas
  *   y las consultas, así que la página vive siempre en ese día (salvo en
@@ -63,6 +70,7 @@ const {
     historyToCsv,
     csvFileName,
 } = require('../../src/utils/HistoryQuery');
+const { INCOMPLETE_STEPS_TEXT } = require('../../src/utils/HistoryStore');
 const { successResult, errorResult } = require('../../src/utils/ResultEnvelope');
 const { AHORA_FIJO, TENANTS, crearRegistros } = require('./historial-fixture');
 
@@ -87,6 +95,10 @@ const OP_REINICIO = '8c2d4e6f-1a3b-4c5d-9e7f-0a1b2c3d4e5f';
 const MEDIANOCHE = Date.parse('2026-10-28T06:00:00.000Z');
 const OP_MEDIANOCHE = '0c2e4a6b-8d1f-4a3c-9e5b-7d9f1b3c5e7a';
 const HORA = 60 * 60 * SEG;
+// 25-22 (WR-102): la ejecución que el auto-release cortó con Facturas abierto y que terminó después (dos registros).
+const OP_CORTADO = '3a5c7e9b-1d2f-4b6a-8c0e-2f4a6c8e0b1d';
+// 25-22: la ejecución que el auto-release cortó entre Pagos y OC nuevas (un registro, sin paso abierto).
+const OP_CORTE_ENTRE = '7c9e1a3b-5d7f-4b9c-8e0a-2c4e6a8c0e2a';
 
 const ESCENARIOS = Object.freeze([
     'listo', 'error', 'curso', 'importando', 'vacio',
@@ -96,6 +108,7 @@ const ESCENARIOS = Object.freeze([
     'detalle-lento', 'reinicio', 'detalle-falla', 'resumen-falla',
     'medianoche', 'pagina-vacia', 'foco-fila',
     'oculta-tras-clic',
+    'cortado', 'corte-entre',
 ]);
 // 25-18 y 25-19: escenarios que usan los datos y el flujo de otro.
 const FLUJO = { 'detalle-lento': 'termina-error', 'detalle-falla': 'termina-ok', 'foco-fila': 'termina-ok' };
@@ -229,6 +242,22 @@ function crearVistaPrevia({ escenario = 'listo', conRecursos = false, conClic = 
         // Empezó 60 s antes del reloj fijo: 3 pasos terminados y el cuarto abierto.
         const inicio = AHORA_FIJO - 60 * SEG;
         fija = operacion(OP_REINICIO, inicio, 'manual', pasos(inicio, 15 * SEG, 3, true));
+    } else if (escenario === 'cortado') {
+        // 25-22 (WR-102): el registro del corte (a los 14 min, Facturas abierto) y el final (a los 25), con los mismos pasos.
+        const inicio = AHORA_FIJO - 30 * 60 * SEG;
+        const lista = () => [paso('buildProviders', inicio, inicio + 18 * SEG), paso('downloadCFDI', inicio + 18 * SEG, null)];
+        const base = { taskId: TAREA, operationId: OP_CORTADO, startedAt: iso(inicio) };
+        registros.push(
+            { ...base, finishedAt: iso(inicio + 14 * 60 * SEG), success: false, errors: ['Timeout'], summary: 'Timeout',
+                stuckOnStep: 'downloadCFDI', stuckOnTenant: EMPRESA, steps: lista() },
+            { ...base, finishedAt: iso(inicio + 25 * 60 * SEG), success: false, errors: [INCOMPLETE_STEPS_TEXT],
+                summary: 'Background cycle completed', source: 'cron', steps: lista() },
+        );
+    } else if (escenario === 'corte-entre') {
+        // 25-22: Pagos terminó a los 12 min y el auto-release la cortó a los 14, antes de que empezara OC nuevas.
+        const inicio = AHORA_FIJO - 20 * 60 * SEG;
+        registros.push({ taskId: TAREA, operationId: OP_CORTE_ENTRE, startedAt: iso(inicio), finishedAt: iso(inicio + 14 * 60 * SEG), success: false,
+            errors: ['Timeout'], summary: 'Timeout', stuckOnStep: null, stuckOnTenant: null, steps: pasos(inicio, 3 * 60 * SEG, 4, false) });
     }
     // 25-19 (WR-53): medianoche y pagina-vacia suman las 13 de la tarde: 25 de hoy, 3 páginas.
     const tarde = escenario === 'medianoche' || escenario === 'pagina-vacia' ? tardeDeHoy() : [];

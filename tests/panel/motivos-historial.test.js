@@ -180,3 +180,15 @@ describe('historial.js', () => {
         expect(h.paginaValida(2.7, 25)).toBe(2);
     });
 });
+
+// 25-22 (WR-102): el texto de pasos incompletos que escribe el servidor tiene su fila en el catálogo, solo si es exacto.
+describe('motivos.js — pasos incompletos (25-22)', () => {
+    const { INCOMPLETE_STEPS_TEXT } = require('../../src/utils/HistoryStore');
+
+    test('M-09: largo «la ejecución siguió después de soltar el candado» y corto «pasos sin registrar»; otro texto con el mismo prefijo no', () => {
+        expect(m.motivoLargo(INCOMPLETE_STEPS_TEXT)).toBe('la ejecución siguió después de soltar el candado');
+        expect(m.motivoCorto(INCOMPLETE_STEPS_TEXT)).toBe('pasos sin registrar');
+        expect(m.motivoLargo(INCOMPLETE_STEPS_TEXT + ' — step=downloadCFDI tenant=abc123')).toBe('la ejecución siguió después de soltar el candado');
+        expect(m.motivoLargo('Pasos incompletos: otra cosa')).toBe('Pasos incompletos: otra cosa');
+    });
+});

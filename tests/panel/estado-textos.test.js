@@ -355,3 +355,74 @@ describe('textos.js — fin de una ejecución que no quedó en el historial (E-1
             .toEqual({ tipo: 'info', titulo: 'La ejecución terminó', cuerpo: 'Operación 8c2d4e6f. Revisa su resultado en el historial.' });
     });
 });
+
+// 25-22 (WR-102): va al final y sin guarda(), para no cambiar la lista que revisa E-12.
+describe('estado.js — registro cortado (E-15, WR-102)', () => {
+    const FRASE = 'Lo que la ejecución hizo después del corte no quedó registrado.';
+    const D = { texto: 'La siguiente ejecución vuelve a correr todos los pasos.', fuerte: false };
+    const corte = (errors, steps = [S('buildProviders', TEN, '45:02', '45:20'), S('downloadCFDI', TEN, '45:20', null)]) => ({
+        operationId: OP2, startedAt: '2026-10-27T17:45:02Z', finishedAt: '2026-10-27T18:10:02Z', success: false, source: 'cron', errors, steps
+    });
+    const une = f => f.map(x => x.texto).join(' ');
+
+    test('E-15: pasos incompletos: «—» después del corte, una sola frase en la franja y el resumen sin «no corrió»', () => {
+        const r = corte(['Pasos incompletos: la ejecución siguió después de soltar el candado']);
+        const d = p.deRegistro(r, UNA);
+        expect(d.segmentos.map(s => s.estado)).toEqual(['correcto', 'error', 'sindatos', 'sindatos', 'sindatos', 'sindatos', 'sindatos', 'sindatos']);
+        const f = e.textoFranja({ registro: r, derivado: d });
+        expect(f).toEqual([{ texto: 'Paso 2 de 8, Facturas: la ejecución siguió después de soltar el candado.', fuerte: true }, { texto: FRASE, fuerte: false }, D]);
+        const resumen = e.textoResumenPasos({ derivado: d });
+        expect(resumen).toBe('1 de 8 correctos · 1 con error');
+        for (const x of ['no corrieron', 'no corrió', 'tampoco corrió']) {
+            expect(une(f)).not.toContain(x);
+            expect(resumen).not.toContain(x);
+        }
+        const s4 = e.derivarEstadoPagina({ respondio: true, ahoraMs: Date.parse('2026-10-27T18:20:00Z'), ultimo: r, derivado: d });
+        expect(s4.id).toBe('S4');
+        expect(s4.franja).toEqual(f);
+        expect(e.textoFranja({ registro: r })).toEqual(f);
+    });
+
+    test('E-16: corte por tiempo y liberación a mano con el paso abierto', () => {
+        const r = corte(['Timeout']);
+        expect(e.textoFranja({ registro: r, derivado: p.deRegistro(r, UNA) }))
+            .toEqual([{ texto: 'Paso 2 de 8, Facturas: se agotó el tiempo máximo de la ejecución.', fuerte: true }, { texto: FRASE, fuerte: false }, D]);
+        const m = corte(['ManualForceRelease']);
+        expect(une(e.textoFranja({ registro: m, derivado: p.deRegistro(m, UNA) })))
+            .toBe('Paso 2 de 8, Facturas: se liberó a mano. Lo que la ejecución hizo después del corte no quedó registrado. La siguiente ejecución vuelve a correr todos los pasos.');
+    });
+
+    test('E-17: corte con un paso fallido antes: la frase va en lugar de B y C', () => {
+        const r = corte(['downloadCFDI (COPDAT): timeout of 30000ms exceeded', 'Timeout'], [S('buildProviders', TEN, '45:02', '45:20'),
+            S('downloadCFDI', TEN, '45:20', '45:50', 'timeout of 30000ms exceeded'), S('startChildProcess', null, '46:00', null)]);
+        const f = une(e.textoFranja({ registro: r, derivado: p.deRegistro(r, UNA) }));
+        expect(f).toContain(FRASE);
+        expect(f).not.toContain('registro en Sage');
+        expect(f).not.toContain('no corrieron');
+    });
+
+    test('E-18: un registro sin corte se pinta igual que antes', () => {
+        const f = e.textoFranja({ registro: REG_REQ2, derivado: p.deRegistro(REG_REQ2, UNA) });
+        expect(f[1].texto).toBe('Los pasos 3 a 7 de COPDAT no corrieron; el registro en Sage sí.');
+        expect(une(f)).not.toContain(FRASE);
+    });
+
+    test("E-19: corte entre pasos: «Después del paso N de T, …» en la franja y en el aviso; «No corrió ningún paso» solo si no empezó ninguno", () => {
+        const r = corte(['Timeout'], okHasta(4));
+        const d = p.deRegistro(r, UNA);
+        expect(e.textoFranja({ registro: r, derivado: d }))
+            .toEqual([{ texto: 'Después del paso 4 de 8, Pagos: se agotó el tiempo máximo de la ejecución.', fuerte: true }, { texto: FRASE, fuerte: false }, D]);
+        expect(e.textoResumenPasos({ derivado: d, duracionMs: 1500000 })).toBe('4 de 8 correctos');
+        expect(t.avisoFin({ registro: r, op8: '4d9e0b71', derivado: d }).cuerpo)
+            .toBe('Operación 4d9e0b71 · Después del paso 4 de 8, Pagos: se agotó el tiempo máximo de la ejecución.');
+        const dos = p.deRegistro(r, UNA.concat([{ id: 'otro', base: 'OTRA' }]));
+        expect(e.textoFranja({ registro: r, derivado: dos })[0].texto).toBe('Después del paso 4 de 15, Pagos (COPDAT): se agotó el tiempo máximo de la ejecución.');
+        const v = corte(['Timeout'], []);
+        expect(e.textoFranja({ registro: v, derivado: p.deRegistro(v, UNA) }))
+            .toEqual([{ texto: 'No corrió ningún paso: se agotó el tiempo máximo de la ejecución.', fuerte: true }, D]);
+        expect(t.avisoFin({ registro: v, op8: '4d9e0b71', derivado: p.deRegistro(v, UNA) }).cuerpo)
+            .toBe('Operación 4d9e0b71 · No corrió ningún paso: se agotó el tiempo máximo de la ejecución.');
+        expect(une(e.textoFranja({ registro: r }))).not.toContain('No corrió ningún paso');
+        expect(t.avisoFin({ registro: r, op8: '4d9e0b71' }).cuerpo).not.toContain('No corrió ningún paso');
+    });
+});

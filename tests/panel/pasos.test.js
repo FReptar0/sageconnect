@@ -168,3 +168,65 @@ describe('pasos.js', () => {
         expect(p.nombreCon(d.segmentos[1], false)).toBe('Facturas');
     });
 });
+
+// 25-22 (WR-102): registro cortado; la detección se ata a los textos que escribe el servidor.
+describe('pasos.js — registro cortado (WR-102)', () => {
+    const { INCOMPLETE_STEPS_TEXT, SOURCELESS_ERROR_CODES } = require('../../src/utils/HistoryStore');
+    const e = require('../../public/js/panel/estado.js');
+    const ok = (tenant, n, d = '0') => p.PASOS_EMPRESA.slice(0, n).map((k, i) => T(k, tenant, d + i, d + (i + 1)));
+
+    test('P-12: motivoCorte y esCorte reconocen Timeout, ManualForceRelease y el texto de pasos incompletos, en cualquier posición', () => {
+        for (const c of SOURCELESS_ERROR_CODES.concat(INCOMPLETE_STEPS_TEXT)) {
+            expect(p.motivoCorte({ errors: [c] })).toBe(c);
+            expect(p.motivoCorte({ errors: ['downloadCFDI (COPDAT): x', c] })).toBe(c);
+            expect(p.esCorte(c)).toBe(true);
+        }
+        for (const r of [{ errors: [] }, { errors: ['x'] }, { errors: ['Step timeout after 5m'] }, { errors: ['Timeout extra'] }, { errors: 'Timeout' }, {}, null, undefined]) {
+            expect(p.motivoCorte(r)).toBeUndefined();
+        }
+        for (const x of ['x', 'Timeout extra', 'Step timeout after 5m', '', null, undefined]) expect(p.esCorte(x)).toBe(false);
+    });
+
+    test('P-13: con cortado, lo que no tiene entrada después del corte queda sin datos; lo que se saltó una falla, No corrió', () => {
+        const a = { steps: [T('buildProviders', 'T1', '00', '10'), T('downloadCFDI', 'T1', '10', null)], empresas: UNA, enCurso: false, motivoRegistro: 'Timeout' };
+        const da = p.derivarPasos({ ...a, cortado: true });
+        expect(estados(da)).toEqual(['correcto', 'error', 'sindatos', 'sindatos', 'sindatos', 'sindatos', 'sindatos', 'sindatos']);
+        expect(da.noCorrio).toBe(0);
+        expect(da.segmentos[1].error).toBe('Timeout');
+        const db = p.derivarPasos({ steps: [T('buildProviders', 'T1', '00', '10'), T('downloadCFDI', 'T1', '10', '20', 'e1'), T('startChildProcess', null, '21', null)],
+            empresas: UNA, enCurso: false, motivoRegistro: 'Timeout', cortado: true });
+        expect(estados(db)).toEqual(['correcto', 'error', 'nocorrio', 'nocorrio', 'nocorrio', 'nocorrio', 'nocorrio', 'error']);
+        const dc = p.derivarPasos({ steps: ok('T1', 7), empresas: UNA, enCurso: false, motivoRegistro: 'ManualForceRelease', cortado: true });
+        expect(estados(dc)).toEqual(Array(7).fill('correcto').concat('sindatos'));
+        expect(e.textoResumenPasos({ derivado: dc, duracionMs: 1500000 })).toBe('7 de 8 correctos');
+        const dv = p.derivarPasos({ steps: [], empresas: UNA, enCurso: false, motivoRegistro: 'Timeout', cortado: true });
+        expect(estados(dv)).toEqual(Array(8).fill('sindatos'));
+        expect(e.textoResumenPasos({ derivado: dv, duracionMs: 1500000 })).toBe('0 de 8 correctos');
+        expect(estados(p.derivarPasos(a)).slice(2)).toEqual(Array(6).fill('nocorrio'));
+    });
+
+    test('P-14: deRegistro deriva con el corte, y el paso abierto lleva el motivo del corte aunque errors traiga antes otro (motivoDelRegistro)', () => {
+        const r = { errors: ['downloadCFDI (COPDAT): e1', 'Timeout'], steps: [T('buildProviders', 'T1', '00', '10'), T('downloadCFDI', 'T1', '10', '20', 'e1'), T('startChildProcess', null, '21', null)] };
+        const d = p.deRegistro(r, UNA);
+        expect(d.importador).toMatchObject({ estado: 'error', error: 'Timeout' });
+        expect(estados(d).slice(2, 7)).toEqual(Array(5).fill('nocorrio'));
+        const sin = p.deRegistro({ errors: ['downloadCFDI (COPDAT): e1'], steps: [T('buildProviders', 'T1', '00', '10'), T('downloadCFDI', 'T1', '10', '20', 'e1')] }, UNA);
+        expect(estados(sin).slice(2)).toEqual(Array(6).fill('nocorrio'));
+        expect(p.motivoDelRegistro(r)).toBe('Timeout');
+        expect(p.motivoDelRegistro({ errors: ['a', 'b'] })).toBe('a');
+        for (const x of [{ errors: [] }, {}, null]) expect(p.motivoDelRegistro(x)).toBeUndefined();
+    });
+
+    test('P-15: despuesDe nombra el último paso que empezó en un corte entre pasos', () => {
+        const r = { errors: ['Timeout'], steps: ok('T1', 4) };
+        expect(p.despuesDe(r, p.deRegistro(r, UNA))).toBe('Después del paso 4 de 8, Pagos: ');
+        const DOS = UNA.concat([{ id: 'T2', base: 'OTRA' }]);
+        const r2 = { errors: ['ManualForceRelease'], steps: ok('T1', 7).concat(ok('T2', 4, '1')) };
+        expect(p.despuesDe(r2, p.deRegistro(r2, DOS), true)).toBe('Después del paso 11 de 15, Pagos (OTRA): ');
+        const sinCorte = { errors: ['x'], steps: r.steps };
+        expect(p.despuesDe(sinCorte, p.deRegistro(sinCorte, UNA))).toBe('');
+        const vacio = { errors: ['Timeout'], steps: [] };
+        expect(p.despuesDe(vacio, p.deRegistro(vacio, UNA))).toBe('');
+        for (const x of [null, false]) expect(p.despuesDe(r, x)).toBe('');
+    });
+});
