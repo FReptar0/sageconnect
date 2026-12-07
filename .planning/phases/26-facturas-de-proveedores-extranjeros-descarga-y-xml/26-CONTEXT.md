@@ -231,7 +231,9 @@ decisión de abajo cambia el producto. Las que tocan archivos protegidos o accio
   `src/utils/SQLServerConnection.js`. La ejecución necesita `SAGECONNECT_HOOKS_BYPASS=1` con el OK de Yahir. Con el
   bypass activo, las revisiones de los hooks se hacen a mano y se anotan en cada SUMMARY.
 - **D-31:** Servicio siempre encendido (CLAUDE.md §3): no se agregan `setInterval`, listeners ni `Map`/`Set` de
-  módulo, ni otros `setTimeout` aparte de las esperas de reintento que ya existen. Además, `pre-write-always-on.sh`
+  módulo, ni otros `setTimeout` aparte de las esperas de reintento que ya existen **y de la espera entre pasos del
+  bloque nuevo de `background.js`**. Esa espera es la misma que ya tienen los otros siete pasos: acotada, esperada con
+  `await` y sin nada que limpiar después. Aclarado el 7-dic por la revisión del plan. Además, `pre-write-always-on.sh`
   revisa todo `src/**/*.js`: el controlador, el builder y el script no deben contener `setTimeout(` (M-11). El bloque
   nuevo de `background.js` queda cubierto por el bypass de D-30.
 
