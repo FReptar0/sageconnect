@@ -69,8 +69,8 @@ decisión de abajo cambia el producto. Las que tocan archivos protegidos o accio
   - Facturas: `documentTypes: 'FOREIGN'`, `stage: 'PENDING_TO_PAY'`, `from` = día 1 del mes anterior,
     `hideValidations: true`.
   - Notas de crédito: `documentTypes: 'FOREIGN_CREDIT_NOTE'`, mismo `from`, sin `stage`.
-  - Si el portal exige o rechaza `cfdiType` junto con `FOREIGN`, lo confirma la investigación contra el sandbox (solo
-    lectura).
+  - `cfdiType` no se manda: el sandbox lo acepta con `FOREIGN` y con `FOREIGN_CREDIT_NOTE`, pero no cambia el
+    resultado (verificado el 7-dic, ver `<specifics>`).
   - Presupuesto: `listingBudgetMs()` en cada listado (2 × 75 s = 150 s, menos que los 300 s del paso). No se toca
     `LISTING_BUDGET_FRACTION`.
   - La deduplicación de la fase 24 (D-07 de esa fase: sin UUID, por `id` del portal) ya cubre a las extranjeras.
@@ -109,12 +109,15 @@ decisión de abajo cambia el producto. Las que tocan archivos protegidos o accio
   armado no escribe el atributo: una línea y su prueba.
 - **D-11:** La fecha se convierte explícitamente a `America/Mexico_City` (sin horario de verano desde 2022) con
   `Intl.DateTimeFormat`, sin depender del `TZ` del proceso. Si `TimezoneHelper` ya tiene una función equivalente, se
-  reutiliza. Las fechas de solo día conservan el día que se capturó. La investigación confirma con el JSON de EXT005
-  cómo las guarda el portal (medianoche local, medianoche UTC o fecha sin hora), y el armado trata ese caso de forma
-  explícita.
+  reutiliza. Las fechas de solo día conservan el día que se capturó. Verificado el 7-dic: el portal las guarda como
+  medianoche de México con su desfase (EXT005: `"2026-12-07T00:00:00.000-06:00"`), así que la conversión explícita a
+  `America/Mexico_City` da `2026-12-07T00:00:00`. Una conversión a UTC daría las 06:00 del mismo día: el día no
+  cambia, pero la hora sí, y por eso la conversión tiene que ser explícita.
 - **D-12:** Receptor. `Rfc` = `config.portal.tenants[index].externalId`, que es el RFC de la empresa (el mismo que se
-  compara en `fesaParam`). `Nombre` = la razón social de la empresa; el detalle del portal la muestra («Capstone Gold
-  SA de CV») y la investigación ubica de dónde leerla.
+  compara en `fesaParam`). `Nombre` = la razón social de la empresa. El JSON del documento **no trae al receptor**
+  (verificado el 7-dic); el detalle del portal la muestra («Capstone Gold SA de CV») a partir de los datos de la
+  empresa. La investigación del plan ubica la fuente (configuración, `fesaParam` o Sage). Si no hay una confiable, se
+  pregunta a Hortensia si el importador lee ese nombre.
 - **D-13:** Addenda. El módulo puro arma `DoctoDatosAdi`, `Proveedor` y `DomicilioProv` con los mismos nombres de
   elementos y atributos que `CFDI_Downloader.js` (líneas ~220-300), **sin modificar `CFDI_Downloader.js`**.
   - La OC se lee con la misma regla que `getAfeAndOrden`: el campo «OC» y, si viene vacío, «Orden de compra». La regla
@@ -301,7 +304,37 @@ decisión de abajo cambia el producto. Las que tocan archivos protegidos o accio
     todavía sin OC.
 - **La OC:** en el portal se asigna a la extranjera después del alta, eligiéndola de una lista (campo «OC»). EXT004
   la traía en «Orden de compra», que es texto libre.
-- **Monedas reales:** USD, CLP (se paga en dólares) y posiblemente EUR.
+- **Monedas reales:** USD, CLP (se paga en dólares) y posiblemente EUR. En el sandbox también hay CAD (EXT002).
+
+### Lo que respondió el sandbox el 7-dic (solo lectura, con el `.env` local)
+
+| Consulta | Resultado |
+|---|---|
+| `documentTypes=FOREIGN` | total=5: EXT005, EXT004, EXT002 (CAD), EXT001 y «111» (MXN, prueba vieja) |
+| `+ stage=PENDING_TO_PAY` | total=2: solo las de estado `PENDING_PAYMENT` (EXT004 y EXT001) |
+| `+ cfdiType=INVOICE` | total=5: se acepta y no cambia nada; no se manda |
+| `+ stage + from=2026-11-01 + hideValidations=true` | total=0 (ninguna pendiente de pago desde esa fecha); los parámetros se aceptan |
+| `+ from=2026-01-01` (sin stage) | total=2 (EXT005 y EXT004): `from` filtra |
+| `documentTypes=FOREIGN_CREDIT_NOTE` | total=1: NCEXT001 (`APPLIED`, grupo `ARCHIVED`, sin datos adicionales) |
+| `documentTypes=CFDI&cfdiType=INVOICE&stage=PENDING_TO_PAY` (control) | total=43: la consulta nacional sigue igual |
+
+- **Estados:** «Por autorizar» = `IN_RECEPTION` (grupo `IN_PROCESS`), como EXT005. «Pendiente de pago» =
+  `PENDING_PAYMENT` (grupo `RECEIVED`). También hay `IN_REVIEW` (grupo `VALIDATION`).
+- **Fechas:** `date` llega con su desfase de México. Las capturadas solo como día llegan a medianoche
+  (`"2026-12-07T00:00:00.000-06:00"`, `"2026-02-06T00:00:00.000-06:00"`). `metadata.created_at` está en milisegundos
+  epoch (EXT005: `1796674819964` = `2026-12-07T20:20:19.964Z`).
+- **`uuid` existe en el documento y viene `""`** en todas las extranjeras: no se usa para nada.
+- **Llaves del documento:** `allow_link_po`, `currency`, `date`, `description`, `id`, `identifier`, `issuer` (`name`,
+  `rfc` = `XEXX010101000`), `metadata`, `total`, `total_for_prorrate`, `type` y `uuid`, entre otras. **No trae
+  receptor ni «total autorizado»**: hay `total`, `total_for_prorrate`, `metadata.balance` y `metadata.subtotal_base`.
+- **Datos adicionales (`metadata.additional_info`):** en EXT005, `Orden_de_compra`, `OC_PDF`, `Soporte de evidencias`,
+  `AFE` y `OC` existen y vienen vacíos. En EXT004 la OC está en `Orden_de_compra` (`PO9001`) y `OC` está vacío. La regla
+  «primero `OC`, luego `Orden_de_compra`» cubre los dos casos.
+- **Proveedor 568-0010 (CAD SGS CANADA INC):** una cuenta con `foreign=true`, `bank` lleno, `bank_name` vacío,
+  `clabe` vacía y moneda **CAD**, aunque su factura EXT005 es en USD (dato para la 26.1 de pagos). El proveedor trae
+  las llaves `tax_id`, `rfc`, `country` y `external_id`.
+- `metadata.upload_from_tenant` vale `false` incluso en EXT005, que dio de alta Capstone en la demo: no sirve para
+  saber quién la subió. `has_users_provider=false` en todas.
 - **Fechas:** lista y probada el 14-15 dic; demo con Memo el 17-18; Hortensia no está del 7 al 11 dic; Yahir no está
   del 28 al 31 dic.
 - **Prioridad de Yahir:** que funcione, que no tenga errores y que sea lo más óptimo y escalable.
