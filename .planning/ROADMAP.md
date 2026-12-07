@@ -143,15 +143,34 @@ Plans:
 **Plans:** 10 plans (10 waves, en serie: todos trabajan sobre el mismo checkout, sin worktrees)
 
 Plans:
+**Wave 1**
 - [ ] 26-01-PLAN.md — Línea base, anclas de lo nacional (seis URLs y addenda congelada) y datos reales del sandbox anonimizados; veredicto de createdFrom [wave 1]
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 26-02-PLAN.md — Interruptor FOREIGN_DOCS_ENABLED con fecha de corte obligatoria y runParamQuery (archivos críticos; su punto de control aprueba también background.js para 26-06) [wave 2]
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 26-03-PLAN.md — Listados getForeignInvoices / getForeignCreditNotes con documentTypes (CFDI por omisión) y createdFrom gobernado por constante [wave 3]
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 26-04-PLAN.md — ForeignXmlBuilder puro: campos fijos de Hortensia, variables, fecha en hora de México (TZ forzado en procesos hijos) y addenda nacional [wave 4]
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 26-05-PLAN.md — Controlador ForeignDocs_Downloader: corte, revisiones, «ya en Sage» con parámetros, escritura .tmp + renombrado, tope y resumen [wave 5]
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 26-06-PLAN.md — Paso downloadForeignDocs en forResponse sin relanzar, compuerta por ejecución y visibilidad (background.js, con la aprobación de 26-02) [wave 6]
+
+**Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 26-07-PLAN.md — Modo ensayo, script foreign-docs-query.js de solo lectura (con revisión de columnas) y documentación [wave 7]
+
+**Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 26-08-PLAN.md — Insumos de Hortensia (consulta y TipoCambio) y forma de la OC asignada en el sandbox [wave 8]
+
+**Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 26-09-PLAN.md — Compuerta final, prueba negativa contra origin/master y build en zcl-rds-test (10-11 dic), encendido sin escritura [wave 9]
+
+**Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 26-10-PLAN.md — Prueba de punta a punta con el importador en zcl-rds-test (14-15 dic) [wave 10]
 
 ### Phase 20: Cron retry policy + EOM notification
