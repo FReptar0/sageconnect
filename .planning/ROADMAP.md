@@ -133,6 +133,18 @@ Plans:
 - [x] 24-04-PLAN.md — Publicar la rama con OK de Yahir y verificar un ciclo en zcl-rds-test; criterios para producción [wave 4]
 
 
+### 📋 Phase 26: Facturas de proveedores extranjeros: descarga y XML
+
+**Milestone:** v2.4 (TBD) — rama `feat/proveedores-extranjeros` (sale de `origin/master` `fd2ffb8`). La fase 25 (panel) vive en `feat/panel-ejecucion` y no está en este ROADMAP; por eso el número es 26.
+**Goal:** Las facturas y notas de crédito de proveedores extranjeros que Capstone autoriza en el portal llegan solas a Sage: SageConnect las descarga con las mismas reglas que las nacionales, descarta las que ya están en Sage (proveedor + folio), arma el XML con el formato acordado para el importador y lo deja en la misma carpeta. Detalle en `26-SPEC.md`. Los pagos de extranjeras y las pruebas entre monedas van en la 26.1.
+**Origen:** fase 3 del plan de Capstone, punto 1 (el punto 2, botón «Facturas», se descartó el 2026-12-04). Reunión del 2026-12-07: llave proveedor + folio, importador ya desarrollado, lista y probada internamente el 14-15 dic, demo con Memo el 17-18 dic.
+**Requirements:** TBD (detalle en `26-SPEC.md`)
+**Depends on:** Phase 24 (paginación de la descarga)
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 26 to break down)
+
 ### Phase 20: Cron retry policy + EOM notification
 **Goal**: Operators stop losing PO/payment uploads when authorization isn't on cron tick day, and get a monthly view of what's still pending. Replace the `MAX(Autoriza_OC_detalle.Fecha) = CAST(GETDATE() AS DATE)` filter in both the PO uploader (`src/controller/PortalOC_Creator.js`) and the payment uploader (`src/controller/PortalPaymentController.js`) with a configurable scope (`current_month` default, env-overridable to rolling N-day window) plus exponential-backoff retry derived from existing rows in `fesa.dbo.fesaOCFocaltec` / `fesa.dbo.fesaPagosFocaltec` (no schema change). Add the end-of-month operator email to `MAILING_NOTICES` (CC `MAILING_CC`) with HTML tables of pending POs + pagos, gated by an `EOM_NOTIFICATION_ENABLED` kill-switch and a per-month sentinel file.
 **Depends on**: Nothing (first phase of v2.4; master branch)
@@ -354,3 +366,4 @@ Plans:
 | 22. Botones ejecucion x tarea | v2.4      | 0/4            | Planned  | —          |
 | 23. Boton invoca importador   | v2.4      | 4/4            | Complete | 2026-09-07 |
 | 24. Paginar descarga CFDIs    | v2.4      | 4/4            | Complete | 2026-10-16 |
+| 26. Extranjeros: descarga y XML | v2.4    | 0/0            | Pending  | —          |
