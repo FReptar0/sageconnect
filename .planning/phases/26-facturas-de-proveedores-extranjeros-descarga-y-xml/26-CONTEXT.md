@@ -78,15 +78,29 @@ decisión de abajo cambia el producto. Las que tocan archivos protegidos o accio
   México, y no contra la fecha del comprobante. Lo que importa es si el documento se subió antes de que CxP dejara de
   capturar a mano. La fecha `AAAA-MM-DD` vale desde las 00:00 de México de ese día. Si el portal acepta un parámetro de
   fecha de creación, se usa además del filtro local, y el filtro local se queda como garantía.
-- **D-05:** El paso va en `src/background.js` como un bloque nuevo entre `downloadCFDI` y `checkPayments`, con el
-  patrón de los demás: `__step`, `emitter.startStep`/`endStep`, `withStepTimeout(..., config.schedule.stepTimeoutMs,
-  ...)` y un try/catch que registra el error y sigue. Si `config.foreignDocs.enabled !== true`, deja
-  `[EXTRANJEROS-SKIP] reason=enabled-false` (igual que `[EOM-SKIP]`) y no llama al paso. Se actualizan las pruebas de
-  paridad del ciclo que cuentan o listan los pasos.
-- **D-06:** Configuración: `config.foreignDocs = { enabled: parseEnvSwitch(process.env.FOREIGN_DOCS_ENABLED),
-  startDate }`. En `validate()`, con el interruptor encendido, `FOREIGN_DOCS_START_DATE` tiene que cumplir
-  `^\d{4}-\d{2}-\d{2}$` y ser una fecha que existe: se rechazan `2026-13-40` y `2026-02-30`. Si no, `[CONFIG ERROR]` y
-  `process.exit(1)`, como los demás guards. Con el interruptor apagado no se exige.
+- **D-05 (ajustada con el mapeo de patrones, 26-PATTERNS.md, Resumen 1, 2, M-7 y M-9):** el paso va en
+  `src/background.js` como un bloque nuevo entre `downloadCFDI` y `checkPayments`.
+  - **Toma la estructura del bloque `downloadCFDI`** (`:152-186`: `__step`, `emitter.startStep`/`endStep` y
+    `withStepTimeout(..., config.schedule.stepTimeoutMs, ...)`).
+  - **Toma el `catch` SIN relanzar de los bloques globales** (`:56-66`). Los siete pasos de empresa relanzan, y eso
+    haría que una falla del paso nuevo saltara `checkPayments` y los siguientes; REQ-26-02 pide lo contrario.
+  - **El interruptor se evalúa una vez por ciclo, antes del bucle de empresas**, con `config.foreignDocs?.enabled ===
+    true`. El encadenamiento opcional es obligatorio: los dobles de config de las pruebas no traen la llave. Si está
+    apagado, se deja **una sola** línea `[EXTRANJEROS-SKIP] reason=enabled-false` por ciclo (igual que `[EOM-SKIP]`), no
+    una por empresa.
+  - El bloque no lee el reloj (`getCurrentDate`).
+  - Se actualizan las pruebas de paridad del ciclo (D-35).
+- **D-06 (ajustada, 26-PATTERNS.md Resumen 5):** configuración `config.foreignDocs = { enabled:
+  parseEnvSwitch(process.env.FOREIGN_DOCS_ENABLED), startDate }`.
+  - Las guardas **no** van en `validate()`, que solo revisa `REQUIRED`. Van en el bloque de guardas del módulo, después
+    de G8 (`src/config.js:647-653`) y antes del aviso de la API key.
+  - **Interruptor:** se exige que sea booleano, como G7. `parseEnvSwitch` devuelve `null` ante un error de dedo como
+    `'ture'`, y eso termina con `[CONFIG ERROR]` y salida 1.
+  - **Fecha:** con el interruptor encendido, `FOREIGN_DOCS_START_DATE` tiene que cumplir `^\d{4}-\d{2}-\d{2}$` y ser una
+    fecha que existe (se rechazan `2026-13-40` y `2026-02-30`). Si no, `[CONFIG ERROR]` y salida 1. Con el interruptor
+    apagado no se exige.
+  - La fecha se valida con un ayudante propio de `config.js`, al estilo de `parseDailySummaryTime` (`:180-189`). No
+    se importa `isIsoDate` de `DailySummary.js`, porque haría un ciclo de `require`.
 
 ### SQL con parámetros (REQ-26-06)
 - **D-07:** `src/utils/SQLServerConnection.js` gana una función nueva, `runParamQuery(query, params, database)`. Usa el
@@ -107,21 +121,34 @@ decisión de abajo cambia el producto. Las que tocan archivos protegidos o accio
 ### XML (REQ-26-08 a REQ-26-11)
 - **D-10:** El `TipoCambio` es una sola constante (`'1'`). Si Hortensia decide omitirlo, la constante pasa a `null` y el
   armado no escribe el atributo: una línea y su prueba.
-- **D-11:** La fecha se convierte explícitamente a `America/Mexico_City` (sin horario de verano desde 2022) con
-  `Intl.DateTimeFormat`, sin depender del `TZ` del proceso. Si `TimezoneHelper` ya tiene una función equivalente, se
-  reutiliza. Las fechas de solo día conservan el día que se capturó. Verificado el 7-dic: el portal las guarda como
+- **D-11 (ajustada, 26-PATTERNS.md Resumen 6):** la fecha se convierte explícitamente a `America/Mexico_City` (sin
+  horario de verano desde 2022) con `Intl.DateTimeFormat`, sin depender del `TZ` del proceso. `TimezoneHelper` no tiene
+  nada reutilizable: sus funciones formatean el instante actual. El formateador va en `ForeignXmlBuilder.js`, con
+  `timeZone: 'America/Mexico_City'` fijo y `hourCycle: 'h23'`, para que la medianoche no salga como `24` (riesgo W-05 de
+  la 20.7). Las fechas de solo día conservan el día que se capturó. Verificado el 7-dic: el portal las guarda como
   medianoche de México con su desfase (EXT005: `"2026-12-07T00:00:00.000-06:00"`), así que la conversión explícita a
   `America/Mexico_City` da `2026-12-07T00:00:00`. Una conversión a UTC daría las 06:00 del mismo día: el día no
   cambia, pero la hora sí, y por eso la conversión tiene que ser explícita.
-- **D-12:** Receptor. `Rfc` = `config.portal.tenants[index].externalId`, que es el RFC de la empresa (el mismo que se
-  compara en `fesaParam`). `Nombre` = la razón social de la empresa. El JSON del documento **no trae al receptor**
-  (verificado el 7-dic); el detalle del portal la muestra («Capstone Gold SA de CV») a partir de los datos de la
-  empresa. La investigación del plan ubica la fuente (configuración, `fesaParam` o Sage). Si no hay una confiable, se
-  pregunta a Hortensia si el importador lee ese nombre.
+- **D-12 (cerrada con el mapeo de patrones, M-8 y Resumen 10):**
+  - **Receptor:** `Rfc` = `config.portal.tenants[index].externalId` (el RFC de la empresa, el mismo que se compara en
+    `fesaParam`). `Nombre` = `config.app.company` (variable `NOMBRE`, obligatoria). Es la razón social que ya usa el XML
+    de proveedores como `Emisor/@Nombre` (`Providers_Downloader.js:157-164`). El JSON del documento no trae receptor
+    (verificado el 7-dic).
+  - **`IdBase` de la addenda:** misma consulta que lo nacional (`CFDI_Downloader.js:166-173`, `FESAPARAM` por RFC
+    receptor), pero con `tenants[index].externalId` y por `runParamQuery` contra `'FESA'`. Una vez por llamada al paso,
+    no una por documento.
 - **D-13:** Addenda. El módulo puro arma `DoctoDatosAdi`, `Proveedor` y `DomicilioProv` con los mismos nombres de
   elementos y atributos que `CFDI_Downloader.js` (líneas ~220-300), **sin modificar `CFDI_Downloader.js`**.
-  - La OC se lee con la misma regla que `getAfeAndOrden`: el campo «OC» y, si viene vacío, «Orden de compra». La regla
-    se copia dentro del módulo puro, y una prueba comprueba que las dos dan lo mismo con los mismos datos.
+  - **La OC (ajustada, M-4 de 26-PATTERNS.md).** La regla nacional real es «si `OC` existe y su `value` no es falso, se
+    usa `OC.value.raw`»; con `OC.value = { raw: '' }` no cae a «Orden de compra». En el XML extranjero la regla es:
+    `OC.value.raw` (recortado) si no está vacío; si no, `OC.value.catalog_item.external_id` o
+    `OC.value.catalog_item.name`, porque una OC elegida de una lista podría llegar ahí (swagger `FieldValue`); si no,
+    `Orden_de_compra.value.raw` (recortado); si no, vacía (y deja aviso `sin-oc`, D-16).
+    - La diferencia con lo nacional es intencional: evita perder el `PO9001` de EXT004 si «OC» llega vacío.
+    - La prueba de paridad con `getAfeAndOrden` solo cubre los casos en que las dos reglas coinciden, y eso se anota en
+      la prueba.
+    - Antes de la prueba de punta a punta se consulta en el sandbox (solo lectura) cómo llega el «OC» de EXT005 una vez
+      que Capstone le asigne una OC.
   - Banco en cuentas extranjeras: `bank_name || bank`, solo en el XML extranjero.
   - Datos del proveedor: `GET /providers/{metadata.provider_id}` con `portalClient`, igual que lo nacional.
 - **D-14:** Los montos van con `Number(total).toFixed(2)`. La moneda es el código que trae el portal, sin una lista fija.
@@ -138,7 +165,10 @@ decisión de abajo cambia el producto. Las que tocan archivos protegidos o accio
   - Línea de resumen por empresa: `[EXTRANJEROS] tenant=<id> facturas=<n> notas=<n> antes_del_corte=<n>
     ya_en_sage=<n> escritos=<n> avisos=<n> error_sql=<n> ms=<n>`. Nivel `info`, o `warn` si `avisos + error_sql > 0`.
   - Una línea por documento, solo para anomalías: `[EXTRANJEROS-AVISO] folio=<…> proveedor=<…> id=<…>
-    motivo=<sin-proveedor|sin-folio|folio-largo|sin-cuenta|sin-oc|error-sql|error-escritura>`.
+    motivo=<sin-proveedor|sin-folio|folio-largo|sin-cuenta|sin-oc|fecha-invalida|total-invalido|error-sql|error-escritura>`.
+    `fecha-invalida` (por `created_at` o `date` ilegibles; `created_at` llega como número epoch y, si llega como texto
+    de dígitos, se convierte con `Number()`) y `total-invalido` (si `total` no es un número finito, para que no salga
+    `"NaN"` en el XML) **no se escriben**: se falla cerrado (M-2 y M-3). `sin-oc` sí se escribe (D-13).
   - Los valores que vienen del portal pasan por `JSON.stringify(String(v).slice(0, 64))`, para evitar inyección en el
     log (como D-19 de la fase 24).
   - Lo que se escribe y lo que ya está en Sage solo suma en el resumen.
@@ -170,8 +200,10 @@ decisión de abajo cambia el producto. Las que tocan archivos protegidos o accio
   contra el XML de Hortensia.
 - **D-24:** Antes de cerrar es obligatoria la prueba negativa: las suites nuevas, corridas contra el código de
   `origin/master`, tienen que fallar.
-- **D-25:** Las pruebas de zona horaria fuerzan `TZ=UTC` en el proceso de prueba, e incluyen una captura después de las
-  18:00 y una fecha de solo día.
+- **D-25 (ajustada, 26-PATTERNS.md Resumen 7):** las pruebas de zona horaria corren en un **proceso hijo** con
+  `env.TZ = 'UTC'`, con el arnés de `tests/config.daily-summary.test.js:140-161`. Asignar `process.env.TZ` dentro de un
+  archivo de Jest no surte efecto: se midió con el Jest 29 del repo. Incluyen una captura después de las 18:00 y una
+  fecha de solo día.
 
 ### Prueba de punta a punta en zcl-rds-test (REQ-26-16) — decidido por Claude
 - **D-26:** Calendario: el build de la rama entra a zcl-rds-test el jueves 10 o el viernes 11 de diciembre, para la
@@ -199,7 +231,47 @@ decisión de abajo cambia el producto. Las que tocan archivos protegidos o accio
   `src/utils/SQLServerConnection.js`. La ejecución necesita `SAGECONNECT_HOOKS_BYPASS=1` con el OK de Yahir. Con el
   bypass activo, las revisiones de los hooks se hacen a mano y se anotan en cada SUMMARY.
 - **D-31:** Servicio siempre encendido (CLAUDE.md §3): no se agregan `setInterval`, listeners ni `Map`/`Set` de
-  módulo, ni otros `setTimeout` aparte de las esperas de reintento que ya existen.
+  módulo, ni otros `setTimeout` aparte de las esperas de reintento que ya existen. Además, `pre-write-always-on.sh`
+  revisa todo `src/**/*.js`: el controlador, el builder y el script no deben contener `setTimeout(` (M-11). El bloque
+  nuevo de `background.js` queda cubierto por el bypass de D-30.
+
+### Decisiones agregadas con el mapeo de patrones (7-dic, `26-PATTERNS.md`)
+- **D-32 — Orden y tope del lazo por documento.**
+  - **Orden:** el documento ya trae la clave del proveedor (`metadata.provider_external_id`). Por eso la revisión «ya
+    está en Sage» va **antes** del `GET /providers/{id}`, y ese GET se ahorra en los que ya están.
+  - **Tope (M-5):** el lazo deja de admitir documentos cuando `Date.now()` pasa del 80 % de
+    `config.schedule.stepTimeoutMs`, medido desde que empezó el paso. Es una comparación, sin temporizador (patrón del
+    `deadline` de `fetchCfdiPages`). Lo que no se alcanzó entra en el siguiente ciclo, y el resumen lo reporta con
+    `corte=presupuesto`.
+  - El `.tmp` al final del nombre (`EXT_<id>.xml.tmp`) es lo que hace segura la continuación fantasma de
+    `withStepTimeout` (M-1).
+- **D-33 — `createdFrom`.** El swagger documenta `createdFrom` y `createdUntil` (`yyyy-MM-dd`) en `GET …/cfdis`, pero el
+  sandbox no los probó el 7-dic. Una tarea los verifica con una consulta de solo lectura. Si funcionan, `createdFrom`
+  con la fecha de corte va **al final** de los filtros de `fetchCfdiPages`, para no mover las URLs nacionales. El filtro
+  local por `created_at` (D-04) se queda siempre.
+- **D-34 — Tipos de los parámetros SQL (M-6).** Los parámetros de `runParamQuery` usan el tipo de la columna (`VarChar`
+  si la columna es `char`/`varchar`), para que no haya un `CONVERT_IMPLICIT` que impida usar el índice en `APIBH`. El
+  tipo y el largo se confirman en zcl-sql-test o con la consulta de Hortensia. `COL_LENGTH` devuelve bytes: en
+  `nchar`/`nvarchar` son el doble de caracteres (D-09).
+- **D-35 — Pruebas existentes que hay que ajustar** (tabla de `26-PATTERNS.md`):
+  - **Obligatorio:**
+    - `tests/integration/timeout-logging.test.js:243-245`: de 10 a 11 `await withStepTimeout(`, más las dos aserciones
+      espejo del paso nuevo. Ningún comentario nuevo puede contener ese texto.
+    - `tests/utils/GetTypesCFDI.paginacion.test.js:107-116` (P-01): de 6 a 8 exportaciones; se anota en la cabecera
+      que contra `origin/master` deja de ser ancla.
+  - **Recomendado:**
+    - `jest.mock` del controlador nuevo en `tests/services/background.forResponse.stepTimeout.test.js`,
+      `tests/services/background.startChildProcess.timeout.test.js` y `tests/integration/daily-summary-dispatch.test.js`.
+    - Los dos nombres nuevos en `PAGINACION_LINE` (`tests/helpers/getTypesCfdiFakes.js:19`) si la suite los usa.
+  - **Script de ensayo:** respeta `require.main === module` (`tests/no-process-exit.test.js:173-192`), usa
+    `process.exitCode`, y cierra el pool en su `finally` (`daily-summary-preview.js:230-236`); si no, el proceso no
+    termina.
+  - **Congelado de la addenda nacional (REQ-26-05):** como `CFDI_Downloader.js` solo exporta `downloadCFDI`, la prueba
+    corre `downloadCFDI(0)` de punta a punta con dobles, según § «Sin analog». El fixture congelado se genera antes de
+    tocar `src/`.
+- **D-36 — Visibilidad para el operador (M-10).** `ForeignDocs` se agrega a `LOG_TYPES`
+  (`src/services/LogDashboardService.js:13-36`) para que aparezca en `/logs.html`, y el paso recibe su etiqueta en
+  `STEP_LABELS` (`public/schedule.html:263-272`). Son dos cambios de una línea; ninguna prueba fija esas listas.
 
 ### Claude's Discretion
 - Nombres exactos de funciones internas, constantes y del archivo de log.
