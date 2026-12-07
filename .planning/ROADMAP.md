@@ -140,10 +140,19 @@ Plans:
 **Origen:** fase 3 del plan de Capstone, punto 1 (el punto 2, botón «Facturas», se descartó el 2026-12-04). Reunión del 2026-12-07: llave proveedor + folio, importador ya desarrollado, lista y probada internamente el 14-15 dic, demo con Memo el 17-18 dic.
 **Requirements:** [REQ-26-01, REQ-26-02, REQ-26-03, REQ-26-04, REQ-26-05, REQ-26-06, REQ-26-07, REQ-26-08, REQ-26-09, REQ-26-10, REQ-26-11, REQ-26-12, REQ-26-13, REQ-26-14, REQ-26-15, REQ-26-16, REQ-26-17] (detalle en `26-SPEC.md`)
 **Depends on:** Phase 24 (paginación de la descarga)
-**Plans:** 0 plans
+**Plans:** 10 plans (7 waves)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 26 to break down)
+- [ ] 26-01-PLAN.md — Línea base, anclas de lo nacional (seis URLs y addenda congelada) y datos reales del sandbox anonimizados; veredicto de createdFrom [wave 1]
+- [ ] 26-02-PLAN.md — Interruptor FOREIGN_DOCS_ENABLED con fecha de corte obligatoria y runParamQuery (archivos críticos, con punto de control) [wave 2]
+- [ ] 26-03-PLAN.md — Listados getForeignInvoices / getForeignCreditNotes con documentTypes (CFDI por omisión) y createdFrom gobernado por constante [wave 2]
+- [ ] 26-04-PLAN.md — ForeignXmlBuilder puro: campos fijos de Hortensia, variables, fecha en hora de México (TZ forzado en procesos hijos) y addenda nacional [wave 2]
+- [ ] 26-05-PLAN.md — Controlador ForeignDocs_Downloader: corte, revisiones, «ya en Sage» con parámetros, escritura .tmp + renombrado, tope y resumen [wave 3]
+- [ ] 26-06-PLAN.md — Paso downloadForeignDocs en forResponse sin relanzar, compuerta por ejecución y visibilidad (background.js, con punto de control) [wave 4]
+- [ ] 26-07-PLAN.md — Modo ensayo, script foreign-docs-query.js de solo lectura (con revisión de columnas) y documentación [wave 4]
+- [ ] 26-08-PLAN.md — Insumos de Hortensia (consulta y TipoCambio) y forma de la OC asignada en el sandbox [wave 5]
+- [ ] 26-09-PLAN.md — Compuerta final, prueba negativa contra origin/master y build en zcl-rds-test (10-11 dic) [wave 6]
+- [ ] 26-10-PLAN.md — Prueba de punta a punta con el importador en zcl-rds-test (14-15 dic) [wave 7]
 
 ### Phase 20: Cron retry policy + EOM notification
 **Goal**: Operators stop losing PO/payment uploads when authorization isn't on cron tick day, and get a monthly view of what's still pending. Replace the `MAX(Autoriza_OC_detalle.Fecha) = CAST(GETDATE() AS DATE)` filter in both the PO uploader (`src/controller/PortalOC_Creator.js`) and the payment uploader (`src/controller/PortalPaymentController.js`) with a configurable scope (`current_month` default, env-overridable to rolling N-day window) plus exponential-backoff retry derived from existing rows in `fesa.dbo.fesaOCFocaltec` / `fesa.dbo.fesaPagosFocaltec` (no schema change). Add the end-of-month operator email to `MAILING_NOTICES` (CC `MAILING_CC`) with HTML tables of pending POs + pagos, gated by an `EOM_NOTIFICATION_ENABLED` kill-switch and a per-month sentinel file.
