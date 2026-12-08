@@ -188,6 +188,40 @@ function parseDailySummaryTime(raw) {
     return { hour: NaN, minute: NaN };
 }
 
+/**
+ * Fase 26 (D-06, REQ-26-01): FOREIGN_DOCS_START_DATE, la fecha de corte de la descarga de
+ * documentos extranjeros, en AAAA-MM-DD. La fecha vale desde las 00:00 de México de ese día (D-04):
+ * los documentos creados en el portal antes de ese momento no se descargan.
+ *
+ * Contrato:
+ *   - ausente, o texto que tras el trim queda vacío → null;
+ *   - AAAA-MM-DD, con dos dígitos en el mes y en el día, que además es una fecha que existe → ese
+ *     texto, ya recortado. La existencia se comprueba con una ida y vuelta UTC: 2026-02-30 se
+ *     vuelve 2026-03-02, no reproduce el día y se rechaza;
+ *   - cualquier otra forma ('2027-1-25', '25/01/2027', '2027-01-25T00:00', 'abc') → null.
+ *
+ * El null no detiene nada por sí solo: la guarda G10 de más abajo lo convierte en salida con error
+ * solo cuando el interruptor está encendido. Con el interruptor apagado la fecha no se exige y un
+ * valor inválido no impide arrancar.
+ *
+ * La ida y vuelta es una COPIA deliberada de isIsoDate (src/utils/DailySummary.js) y no una
+ * importación (D-06): DailySummary.js carga EomNotification.js, que carga este archivo, así que
+ * requerirlo desde aquí haría un ciclo de require en el arranque.
+ */
+function parseForeignDocsStartDate(raw) {
+    if (raw === undefined || raw === null) return null;
+    const text = String(raw).trim();
+    if (text === '') return null;
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (match === null) return null;
+    const [year, month, day] = match.slice(1).map(Number);
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    if (probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day) {
+        return text;
+    }
+    return null;
+}
+
 /** Build mailing config -- fully optional. Only populated if MAIL_TRANSPORT is set. */
 function buildMailing() {
     const transport = (process.env.MAIL_TRANSPORT || '').trim();
@@ -286,8 +320,9 @@ const config = {
         // Env override: CHILD_PROCESS_TIMEOUT_MS. Default 10 min (texto literal de REQ ROOT-02).
         // Effective ~10m 30s incluyendo el grace period — comfortably bajo los 14 min del lock auto-release.
         childProcessTimeoutMs: parseInt(process.env.CHILD_PROCESS_TIMEOUT_MS, 10) || 10 * 60 * 1000,
-        // ROOT-03 (D-11): per-step timeout para los 7 steps de forResponse (buildProviders, downloadCFDI,
-        // checkPayments, uploadPayments, createPurchaseOrders, processOrderChanges, closePurchaseOrders).
+        // ROOT-03 (D-11): per-step timeout para los 8 steps de forResponse (buildProviders, downloadCFDI,
+        // downloadForeignDocs, checkPayments, uploadPayments, createPurchaseOrders, processOrderChanges,
+        // closePurchaseOrders). downloadForeignDocs solo corre con FOREIGN_DOCS_ENABLED=true (fase 26).
         // Env override: STEP_TIMEOUT_MS. Default 5 min (texto literal de REQ ROOT-03).
         // Cubre un step con hasta ~10 axios calls en serie con timeout 30s c/u (10 × 30s = 5 min).
         stepTimeoutMs: parseInt(process.env.STEP_TIMEOUT_MS, 10) || 5 * 60 * 1000,
@@ -392,6 +427,17 @@ const config = {
         notificationHour: parseEnvNumber(process.env.EOM_NOTIFICATION_HOUR, (v) => parseInt(v, 10), 18),
         // EOM-05: interruptor del correo de cierre de mes. Desde la fase 20.7 vale 'false' si falta (D-30, D-31) y solo se enciende con 'true' explícito.
         notificationEnabled: parseEnvSwitch(process.env.EOM_NOTIFICATION_ENABLED),
+    },
+
+    // === Fase 26 (REQ-26-01, D-06) — descarga de documentos extranjeros ===
+    // El interruptor usa el mismo lector que los otros cuatro: ausente vale false, y un valor que no
+    // es 'true' ni 'false' llega aquí como null para que la guarda G9 lo rechace. La fecha de corte
+    // llega como texto AAAA-MM-DD o como null (ausente o inválida), y la guarda G10 la exige solo con
+    // el interruptor encendido. Ninguna de las dos variables entra al mapa REQUIRED de validate():
+    // sin esas líneas en el .env la descarga queda apagada y el arranque no cambia.
+    foreignDocs: {
+        enabled: parseEnvSwitch(process.env.FOREIGN_DOCS_ENABLED),
+        startDate: parseForeignDocsStartDate(process.env.FOREIGN_DOCS_START_DATE),
     },
 };
 
@@ -649,6 +695,25 @@ if (typeof config.notifications.dailySummary.enabled !== 'boolean') {
 // comparación contra NaN es false, y el resumen saldría a una hora que el operador nunca escribió.
 if (!Number.isInteger(config.notifications.dailySummary.hour) || !Number.isInteger(config.notifications.dailySummary.minute)) {
     console.error('[CONFIG ERROR] DAILY_SUMMARY_TIME must be HH:MM in 24-hour time (00:00..23:59). Got: ' + process.env.DAILY_SUMMARY_TIME);
+    process.exit(1);
+}
+
+// === Fase 26 (D-06) — las dos guardas de config.foreignDocs ===
+// Van después de G8 y antes del aviso de la llave de API, que sigue siendo el último. Ninguna de
+// las dos variables entra al mapa REQUIRED de validate(): ausentes, la descarga de documentos
+// extranjeros queda apagada y sin fecha de corte.
+
+// G9: el interruptor de documentos extranjeros, con el mismo contrato que G1, G2 y G7.
+if (typeof config.foreignDocs.enabled !== 'boolean') {
+    console.error('[CONFIG ERROR] FOREIGN_DOCS_ENABLED must be "true" or "false". Got: ' + process.env.FOREIGN_DOCS_ENABLED);
+    process.exit(1);
+}
+
+// G10 (REQ-26-01): con el interruptor encendido la fecha de corte es obligatoria y tiene que ser
+// una fecha real en AAAA-MM-DD. parseForeignDocsStartDate devuelve null tanto si falta como si es
+// inválida, así que una sola condición cubre los dos casos. Con el interruptor apagado no se exige.
+if (config.foreignDocs.enabled === true && config.foreignDocs.startDate === null) {
+    console.error('[CONFIG ERROR] FOREIGN_DOCS_START_DATE must be a real date in YYYY-MM-DD format when FOREIGN_DOCS_ENABLED=true. Got: ' + process.env.FOREIGN_DOCS_START_DATE);
     process.exit(1);
 }
 
