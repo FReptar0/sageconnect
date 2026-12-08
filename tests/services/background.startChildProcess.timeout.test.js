@@ -67,6 +67,7 @@ jest.mock('../../src/utils/TimezoneHelper', () => ({ getCurrentDate: () => new D
 jest.mock('../../src/controller/SagePaymentController', () => ({ checkPayments: jest.fn() }));
 jest.mock('../../src/controller/PortalPaymentController', () => ({ uploadPayments: jest.fn() }));
 jest.mock('../../src/controller/CFDI_Downloader', () => ({ downloadCFDI: jest.fn() }));
+jest.mock('../../src/controller/ForeignDocs_Downloader', () => ({ downloadForeignDocs: jest.fn() }));
 jest.mock('../../src/controller/PortalOC_Creator', () => ({ createPurchaseOrders: jest.fn() }));
 jest.mock('../../src/controller/PortalOC_Closer', () => ({ closePurchaseOrders: jest.fn() }));
 jest.mock('../../src/controller/PortalOC_LifecycleManager', () => ({ processOrderChanges: jest.fn() }));

@@ -47,6 +47,7 @@ jest.mock('../../src/utils/AdminEmailSender', () => ({
 }));
 jest.mock('../../src/controller/Providers_Downloader', () => ({ buildProvidersXML: mockBuildProviders }));
 jest.mock('../../src/controller/CFDI_Downloader', () => ({ downloadCFDI: mockDownloadCFDI }));
+jest.mock('../../src/controller/ForeignDocs_Downloader', () => ({ downloadForeignDocs: jest.fn() }));
 jest.mock('../../src/controller/SagePaymentController', () => ({ checkPayments: mockCheckPayments }));
 jest.mock('../../src/controller/PortalPaymentController', () => ({ uploadPayments: mockUploadPayments }));
 jest.mock('../../src/controller/PortalOC_Creator', () => ({ createPurchaseOrders: mockCreatePOs }));

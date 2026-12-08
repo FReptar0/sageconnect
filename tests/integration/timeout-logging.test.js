@@ -237,12 +237,13 @@ describe('Timeout logging integration (Phase 19, ROOT-04)', () => {
             const src = fs.readFileSync('src/background.js', 'utf8');
             // 7 tenant-loop step wraps + 1 EOM-gate wrap (Phase 20, 20-07 / CONTEXT D-11)
             // + 1 biweekly payment-report wrap (Phase 20.5, Q3-03 / Q3-04)
-            // + 1 resumen diario (Phase 20.7, D-03). Los cuatro honran
+            // + 1 resumen diario (Phase 20.7, D-03)
+            // + 1 paso de documentos extranjeros (fase 26, D-05). Los cinco honran
             // el tier de paso de la defensa en profundidad (CLAUDE.md §9). startChildProcess
             // NO está entre ellos — tiene su propio temporizador de 10 min.
             const wrapMatches = src.match(/await withStepTimeout\(/g);
             expect(wrapMatches).not.toBeNull();
-            expect(wrapMatches.length).toBe(10);
+            expect(wrapMatches.length).toBe(11);
             // The EOM dispatch step is wrapped per D-11.
             expect(/withStepTimeout\(\s*dispatchEomIfDue\(/.test(src)).toBe(true);
             expect(/__step = 'eomDispatch'/.test(src)).toBe(true);
@@ -254,6 +255,9 @@ describe('Timeout logging integration (Phase 19, ROOT-04)', () => {
             // El resumen diario también va envuelto, en su propio paso y su propio dominio de fallo.
             expect(/withStepTimeout\(\s*dispatchDailySummaryIfDue\(/.test(src)).toBe(true);
             expect(/__step = 'dailySummary'/.test(src)).toBe(true);
+            // El paso de documentos extranjeros va envuelto como los otros pasos de empresa (fase 26, D-05).
+            expect(/withStepTimeout\(\s*downloadForeignDocs\(/.test(src)).toBe(true);
+            expect(/__step = 'downloadForeignDocs'/.test(src)).toBe(true);
         });
 
         test('step timeout NO triggers sendAdminAlert (D-15 negation — step wording does NOT match child detection)', () => {
