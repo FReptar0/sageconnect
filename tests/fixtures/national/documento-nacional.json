@@ -1,0 +1,91 @@
+{
+    "id": "aaaa00000000000000000001",
+    "metadata": {
+        "provider_id": "bbbb00000000000000000001",
+        "additional_info": [
+            {
+                "field": {
+                    "external_id": "Orden_de_compra",
+                    "id": "fqhkuwrvnyg",
+                    "name": "Orden de Compra",
+                    "type": "TEXT"
+                },
+                "name": "Orden de Compra",
+                "type": "TEXT"
+            },
+            {
+                "field": {
+                    "external_id": "OC_PDF",
+                    "id": "7owuz7efpn",
+                    "name": "Orden de compra en PDF",
+                    "type": "FILE"
+                },
+                "name": "Orden de compra en PDF",
+                "type": "FILE",
+                "updated_at": 1791932936254,
+                "value": {
+                    "raw": "tenants/t7e92apvzynif2/cfdis/aaaa00000000000000000001/attachments/7owuz7efpn.pdf"
+                },
+                "value_raw": "tenants/t7e92apvzynif2/cfdis/aaaa00000000000000000001/attachments/7owuz7efpn.pdf"
+            },
+            {
+                "field": {
+                    "id": "wrmldw28ssm",
+                    "name": "Soporte de evidencias",
+                    "type": "FILE"
+                },
+                "name": "Soporte de evidencias",
+                "type": "FILE",
+                "updated_at": 1791932946430,
+                "value": {
+                    "raw": "tenants/t7e92apvzynif2/cfdis/aaaa00000000000000000001/attachments/wrmldw28ssm.pdf"
+                },
+                "value_raw": "tenants/t7e92apvzynif2/cfdis/aaaa00000000000000000001/attachments/wrmldw28ssm.pdf"
+            },
+            {
+                "field": {
+                    "external_id": "AFE",
+                    "id": "1f4ub1cc9fm",
+                    "name": "AFE",
+                    "type": "TEXT"
+                },
+                "name": "AFE",
+                "type": "TEXT",
+                "updated_at": 1791932950360,
+                "value": {
+                    "raw": "AFE90001"
+                },
+                "value_raw": "AFE90001"
+            },
+            {
+                "field": {
+                    "external_id": "OC",
+                    "id": "h3lk02nvop5",
+                    "name": "OC",
+                    "type": "62db496ac087877b6920ee0e"
+                },
+                "name": "OC",
+                "type": "62db496ac087877b6920ee0e",
+                "updated_at": 1791933007626,
+                "value": {
+                    "lines": [
+                        {
+                            "external_id": "PO0085228",
+                            "external_id_line": "63917353",
+                            "item_code": "SERGE082",
+                            "line_num": 1,
+                            "quantity_in_cfdi": 0.003064
+                        }
+                    ],
+                    "raw": "PO0085228"
+                },
+                "value_raw": "PO0085228"
+            }
+        ]
+    },
+    "cfdi": {
+        "receptor": {
+            "rfc": "AAA010101AAB"
+        }
+    }
+}

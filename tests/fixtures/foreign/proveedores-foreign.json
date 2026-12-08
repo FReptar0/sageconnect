@@ -1,0 +1,661 @@
+{
+    "_origen": "GET /api/1.0/extern/tenants/{tenantId}/providers/{providerId} por cada metadata.provider_id de documentos-foreign.json y notas-foreign.json (sandbox del portal, 2026-12-08); anonimizado, ver ORIGEN.md",
+    "proveedores": {
+        "67f6a3b730e2120bb94c373d": {
+            "accounting_balance": {
+                "authorizing_totals": {
+                    "USD": 1500
+                },
+                "authorizing_totals_counter": 1,
+                "debt_totals": {
+                    "USD": 1500
+                },
+                "debt_totals_counter": 1,
+                "payed_totals": {
+                    "USD": 0
+                },
+                "payed_totals_counter": 0,
+                "paying_totals": {
+                    "USD": 0
+                },
+                "paying_totals_counter": 0
+            },
+            "allow_invoice_reception": true,
+            "allow_make_advance_payments": false,
+            "black_list_validations": {
+                "canceled_result": {
+                    "is_clean": true,
+                    "published": 1744217598605,
+                    "status": "LIMPIO"
+                },
+                "enforceable_result": {
+                    "is_clean": true,
+                    "published": 1744217598605,
+                    "status": "LIMPIO"
+                },
+                "firm_result": {
+                    "is_clean": true,
+                    "published": 1744217598605,
+                    "status": "LIMPIO"
+                },
+                "not_located": {
+                    "is_clean": true,
+                    "published": 1596145920000,
+                    "status": "LOCALIZADO"
+                },
+                "sentences_result": {
+                    "is_clean": true,
+                    "published": 1744217598605,
+                    "status": "LIMPIO"
+                }
+            },
+            "blacklist_str": "LOCALIZADO, Limpio, Limpio, Limpio, Limpio",
+            "certain_date_generation_allowed": false,
+            "changed": false,
+            "classifications_str": "",
+            "companies": [
+                "t7e92apvzynif2"
+            ],
+            "company_objects": [
+                {
+                    "active": true,
+                    "allow_invoice_reception": true,
+                    "cp": "00000",
+                    "created_at": 1739229132000,
+                    "external_id": "AAA010101AAB",
+                    "id": "t7e92apvzynif2",
+                    "name": "EMPRESA DE PRUEBA SA DE CV",
+                    "related": false,
+                    "rfc": "AAA010101AAB"
+                }
+            ],
+            "country": "CAN",
+            "credit_days": 1,
+            "delivers_other_product_services": false,
+            "efos": {
+                "is_clean": false,
+                "published": 1592438400000,
+                "rfc": "XEXX010101000",
+                "status": "LIMPIO"
+            },
+            "expedient": {
+                "addresses": {
+                    "WfqcJB": {
+                        "accepted_at": 1744217694812,
+                        "status": "ACCEPTED",
+                        "updated_at": 1744217261007,
+                        "value": {
+                            "city": "Ciudad Prueba",
+                            "country": "CAN",
+                            "exterior_number": "100",
+                            "interior_number": "",
+                            "state": "Estado Prueba",
+                            "street": "Calle Prueba",
+                            "suburb": "Colonia Prueba",
+                            "zip_code": "00000"
+                        }
+                    }
+                },
+                "approved": 1744217694812,
+                "bank_accounts": {
+                    "pjraO7": {
+                        "accepted_at": 1744217694812,
+                        "bank_account_type": {
+                            "created_at": 1705006835000,
+                            "external_id": "FULL",
+                            "id": "b1e515dhp0ptysp",
+                            "type_account": "Completa"
+                        },
+                        "status": "ACCEPTED",
+                        "updated_at": 1744217414325,
+                        "value": {
+                            "aba_code": "",
+                            "account": "0000000001",
+                            "bank": "CITIBANK NA CANADIAN BRANCH",
+                            "bank_account_type_external_id": "FULL",
+                            "bank_account_type_id": "b1e515dhp0ptysp",
+                            "cie_agreement": "",
+                            "city": "Ciudad Prueba",
+                            "clabe": "",
+                            "code": "CITICATTBCH",
+                            "country": "CAN",
+                            "cover": "tenants/t7e92apvzynif2/providers/67f6a3b730e2120bb94c373d/expedients/caratula-pjraO7-yCMS.pdf",
+                            "currency": "CAD",
+                            "foreign": true,
+                            "owner": "Titular1",
+                            "reference": "",
+                            "spid_relation_type_external_id": "",
+                            "spid_relation_type_id": "",
+                            "state": "Estado Prueba",
+                            "subsidiary": "",
+                            "subsidiary_number": ""
+                        }
+                    }
+                },
+                "contacts": {
+                    "K3uWzA": {
+                        "accepted_at": 1744217694812,
+                        "status": "ACCEPTED",
+                        "updated_at": 1744217186112,
+                        "value": {
+                            "email": "contacto1@example.com",
+                            "first_name": "Nombre1",
+                            "last_name": "Apellido1",
+                            "phone": "5550000001"
+                        }
+                    },
+                    "8MHNlv": {
+                        "accepted_at": 1744217694812,
+                        "status": "ACCEPTED",
+                        "updated_at": 1744217212728,
+                        "value": {
+                            "email": "contacto1@example.com",
+                            "first_name": "Nombre2",
+                            "last_name": "Apellido2",
+                            "phone": "5550000001"
+                        }
+                    }
+                },
+                "expedient_template_id": "67aa8babcbe9646f1e3b85e6",
+                "expired": false,
+                "fields": {
+                    "Db0UKm": {
+                        "accepted_at": 1744217694812,
+                        "field_external_id": "Caratula_bancaria",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1744217451984,
+                        "value": "tenants/t7e92apvzynif2/providers/67f6a3b730e2120bb94c373d/expedients/Db0UKm-hsfr.pdf"
+                    },
+                    "rLxnzW": {
+                        "accepted_at": 1744217694812,
+                        "field_external_id": "METODOPAGO",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1744217488312,
+                        "value": "03-Transferencia",
+                        "value_external_id": "Transferencia"
+                    },
+                    "xnuk2N": {
+                        "accepted_at": 1744217694812,
+                        "field_external_id": "FORMAPAGO",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1744217496872,
+                        "value": "Abonos al Extranjero",
+                        "value_external_id": "E"
+                    },
+                    "4pB4VY": {
+                        "accepted_at": 1744217694812,
+                        "field_external_id": "Ine_del_representante_legal",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1744217433969,
+                        "value": "tenants/t7e92apvzynif2/providers/67f6a3b730e2120bb94c373d/expedients/4pB4VY-wvl8.jpg"
+                    },
+                    "ja2jKp": {
+                        "accepted_at": 1744217694812,
+                        "field_external_id": "Grupo_de_proveedores",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1744217479930,
+                        "value": "Proveedores Dlls Canadiences",
+                        "value_external_id": "PROCAD"
+                    },
+                    "daWxe3": {
+                        "accepted_at": 1744217694812,
+                        "field_external_id": "Grupo_de_impuestos",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1744217467946,
+                        "value": "IVA CAD",
+                        "value_external_id": "IVA16CAD"
+                    },
+                    "dwQhAu": {
+                        "accepted_at": 1744217694812,
+                        "field_external_id": "Formato_de_evaluacion_interna",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1744217443343,
+                        "value": "tenants/t7e92apvzynif2/providers/67f6a3b730e2120bb94c373d/expedients/dwQhAu-73Qe.pdf"
+                    }
+                },
+                "has_data": true,
+                "last_review": 1744217694812,
+                "payment_bank_accounts": {
+                    "CAD": {
+                        "data": {
+                            "accepted_at": 1744217694812,
+                            "status": "ACCEPTED",
+                            "updated_at": 1744217414325,
+                            "value": {
+                                "aba_code": "",
+                                "account": "0000000001",
+                                "bank": "CITIBANK NA CANADIAN BRANCH",
+                                "bank_account_type_external_id": "FULL",
+                                "bank_account_type_id": "b1e515dhp0ptysp",
+                                "bank_name": "",
+                                "cie_agreement": "",
+                                "city": "Ciudad Prueba",
+                                "clabe": "",
+                                "code": "CITICATTBCH",
+                                "country": "CAN",
+                                "cover": "tenants/t7e92apvzynif2/providers/67f6a3b730e2120bb94c373d/expedients/caratula-pjraO7-yCMS.pdf",
+                                "currency": "CAD",
+                                "foreign": true,
+                                "owner": "Titular1",
+                                "reference": "",
+                                "spid_relation_type_external_id": "",
+                                "spid_relation_type_id": "",
+                                "state": "Estado Prueba",
+                                "subsidiary": "",
+                                "subsidiary_number": ""
+                            }
+                        },
+                        "id": "pjraO7"
+                    }
+                },
+                "status": "ACCEPTED"
+            },
+            "expedient_signature": "1c397489edce77fc049d6a685e073e8d",
+            "expedient_template_id": "67aa8babcbe9646f1e3b85e6",
+            "extended_fields": [],
+            "external_id": "568-0010",
+            "id": "67f6a3b730e2120bb94c373d",
+            "ledger_assignment": {
+                "need_ledger_assignment": false,
+                "use_allocation": false
+            },
+            "make_advance_payments": false,
+            "max_cfdi_pending_doc": 0,
+            "max_credit_days": 1,
+            "max_payment_cfdi_pending": 1,
+            "max_payment_cfdi_pending_tenant_config": 1,
+            "name": "CAD SGS CANADA INC",
+            "only_se": false,
+            "require_consignment_note": "NOT_REQUIRED",
+            "rfc": "XEXX010101000",
+            "skip_reception_date_validation": false,
+            "status": "ENABLED",
+            "tax_id": "123456789",
+            "tenant_id": "t7e92apvzynif2",
+            "type": "FOREIGN",
+            "unlimited_cfdi_pending_doc": false,
+            "unlimited_payment_cfdi_pending": false,
+            "upload_sipare": false,
+            "use_advance_invoices": false,
+            "use_cash_discount": false,
+            "use_max_cfdi_pending_doc_tenant_config": false,
+            "use_max_payment_cfdi_pending_tenant_config": true,
+            "use_tenant_config_credit_days": false,
+            "use_tenant_credit_days": false,
+            "workflows": [
+                "67aa890ccbe9646f1e3b85d1",
+                "6838e8ba5b5bac0e1ade18f7"
+            ],
+            "workflows_response": [
+                {
+                    "certain_date_generation_allowed": false,
+                    "created_at": 1739229452251,
+                    "description": "",
+                    "external_id": "",
+                    "id": "67aa890ccbe9646f1e3b85d1",
+                    "is_default": false,
+                    "name": "Servicios",
+                    "plugins": {
+                        "BEFORE_STATUS_TRANSITION": []
+                    },
+                    "product": "PAYABLE_DOCUMENTS",
+                    "shipping_template_id": "67aa88b0cbe9646f1e3b85cf",
+                    "status": "AVAILABLE",
+                    "tenant_id": "t7e92apvzynif2",
+                    "workflove_id": "6296e281d9573564abceaa7d",
+                    "workflove_template_id": "67aa893def62ba5b5a9bf8df"
+                },
+                {
+                    "certain_date_generation_allowed": false,
+                    "created_at": 1748560058857,
+                    "description": "",
+                    "external_id": "",
+                    "id": "6838e8ba5b5bac0e1ade18f7",
+                    "is_default": false,
+                    "name": "Servicios 2",
+                    "product": "PAYABLE_DOCUMENTS",
+                    "shipping_template_id": "6838e7f85b5bac0e1ade18f5",
+                    "status": "AVAILABLE",
+                    "tenant_id": "t7e92apvzynif2",
+                    "workflove_id": "6296e281d9573564abceaa7d",
+                    "workflove_template_id": "6838e8ec73c8994e0f84e1c7"
+                }
+            ]
+        },
+        "67c8cc3d44c84041d85f9d3d": {
+            "accounting_balance": {
+                "authorizing_totals": {
+                    "MXN": 1,
+                    "USD": 6000
+                },
+                "authorizing_totals_counter": 3,
+                "debt_totals": {
+                    "MXN": 1,
+                    "USD": 6000
+                },
+                "debt_totals_counter": 3,
+                "payed_totals": {
+                    "MXN": 0,
+                    "USD": 0
+                },
+                "payed_totals_counter": 0,
+                "paying_totals": {
+                    "MXN": 0,
+                    "USD": 0
+                },
+                "paying_totals_counter": 0
+            },
+            "allow_invoice_reception": true,
+            "allow_make_advance_payments": false,
+            "black_list_validations": {
+                "canceled_result": {
+                    "is_clean": true,
+                    "published": 1755199139117,
+                    "status": "LIMPIO"
+                },
+                "enforceable_result": {
+                    "is_clean": true,
+                    "published": 1755199139117,
+                    "status": "LIMPIO"
+                },
+                "firm_result": {
+                    "is_clean": true,
+                    "published": 1755199139117,
+                    "status": "LIMPIO"
+                },
+                "not_located": {
+                    "is_clean": true,
+                    "published": 1596145920000,
+                    "status": "LOCALIZADO"
+                },
+                "sentences_result": {
+                    "is_clean": true,
+                    "published": 1755199139117,
+                    "status": "LIMPIO"
+                }
+            },
+            "blacklist_str": "LOCALIZADO, Limpio, Limpio, Limpio, Limpio",
+            "certain_date_generation_allowed": false,
+            "changed": false,
+            "classifications_str": "Clasificacion1",
+            "companies": [
+                "t7e92apvzynif2"
+            ],
+            "company_objects": [
+                {
+                    "active": true,
+                    "allow_invoice_reception": true,
+                    "cp": "00000",
+                    "created_at": 1739229132000,
+                    "external_id": "AAA010101AAB",
+                    "id": "t7e92apvzynif2",
+                    "name": "EMPRESA DE PRUEBA SA DE CV",
+                    "related": false,
+                    "rfc": "AAA010101AAB"
+                }
+            ],
+            "country": "MEX",
+            "credit_days": 1,
+            "delivers_other_product_services": false,
+            "efos": {
+                "is_clean": false,
+                "published": 1592460000000,
+                "rfc": "XEXX010101000",
+                "status": "LIMPIO"
+            },
+            "expedient": {
+                "addresses": {},
+                "approved": 1743096261886,
+                "bank_accounts": {
+                    "pjraO7": {
+                        "accepted_at": 1743096261886,
+                        "bank_account_type": {
+                            "created_at": 1705006835000,
+                            "external_id": "FULL",
+                            "id": "b1e515dhp0ptysp",
+                            "type_account": "Completa"
+                        },
+                        "status": "ACCEPTED",
+                        "updated_at": 1743096253550,
+                        "value": {
+                            "aba_code": "",
+                            "account": "0000000002",
+                            "bank": "AEC",
+                            "bank_account_type_external_id": "FULL",
+                            "bank_account_type_id": "b1e515dhp0ptysp",
+                            "cie_agreement": "",
+                            "city": "Ciudad Prueba",
+                            "clabe": "",
+                            "code": "OGNMAMWYXXX",
+                            "country": "USA",
+                            "cover": "",
+                            "currency": "USD",
+                            "foreign": true,
+                            "owner": "Titular2",
+                            "reference": "REF-PRUEBA-1",
+                            "spid_relation_type_external_id": "",
+                            "spid_relation_type_id": "",
+                            "state": "Estado Prueba",
+                            "subsidiary": "",
+                            "subsidiary_number": ""
+                        }
+                    }
+                },
+                "contacts": {
+                    "8MHNlv": {
+                        "accepted_at": 1743096261886,
+                        "status": "ACCEPTED",
+                        "updated_at": 1743096099884,
+                        "value": {
+                            "email": "contacto2@example.com",
+                            "first_name": "Nombre3",
+                            "last_name": "Apellido3",
+                            "phone": "5550000002"
+                        }
+                    }
+                },
+                "expedient_template_id": "67aa8babcbe9646f1e3b85e6",
+                "expired": false,
+                "fields": {
+                    "Db0UKm": {
+                        "accepted_at": 1743096261886,
+                        "field_external_id": "Caratula_bancaria",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1743096146421,
+                        "value": "tenants/t7e92apvzynif2/providers/67c8cc3d44c84041d85f9d3d/expedients/Db0UKm-Xu8z.pdf"
+                    },
+                    "5vog0j": {
+                        "accepted_at": 1743096261886,
+                        "field_external_id": "Cuenta_de_gastos",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1743096149369,
+                        "value": "ANTICIPOS  CONTRATISTAS",
+                        "value_external_id": "117000"
+                    },
+                    "rLxnzW": {
+                        "accepted_at": 1743096261886,
+                        "field_external_id": "METODOPAGO",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1743096176714,
+                        "value": "03-Transferencia",
+                        "value_external_id": "Transferencia"
+                    },
+                    "xnuk2N": {
+                        "accepted_at": 1743096261886,
+                        "field_external_id": "FORMAPAGO",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1743096184904,
+                        "value": "Abonos al Extranjero",
+                        "value_external_id": "E"
+                    },
+                    "4pB4VY": {
+                        "accepted_at": 1743096261886,
+                        "field_external_id": "Ine_del_representante_legal",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1743096122091,
+                        "value": "tenants/t7e92apvzynif2/providers/67c8cc3d44c84041d85f9d3d/expedients/4pB4VY-Kflw.jpg"
+                    },
+                    "ja2jKp": {
+                        "accepted_at": 1743096261886,
+                        "field_external_id": "Grupo_de_proveedores",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1743096169734,
+                        "value": "Proveedores USD",
+                        "value_external_id": "PROUSD"
+                    },
+                    "daWxe3": {
+                        "accepted_at": 1743096261886,
+                        "field_external_id": "Grupo_de_impuestos",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1743096159645,
+                        "value": "IVA COMPRAS USD",
+                        "value_external_id": "IVA16CLP"
+                    },
+                    "dwQhAu": {
+                        "accepted_at": 1743096261886,
+                        "field_external_id": "Formato_de_evaluacion_interna",
+                        "history": [],
+                        "post_status_change_plugins_information": [],
+                        "privado": false,
+                        "status": "ACCEPTED",
+                        "updated_at": 1743096135092,
+                        "value": "tenants/t7e92apvzynif2/providers/67c8cc3d44c84041d85f9d3d/expedients/dwQhAu-0XLb.pdf"
+                    }
+                },
+                "has_data": true,
+                "last_review": 1743096261886,
+                "payment_bank_accounts": {
+                    "USD": {
+                        "data": {
+                            "accepted_at": 1743096261886,
+                            "status": "ACCEPTED",
+                            "updated_at": 1743096253550,
+                            "value": {
+                                "aba_code": "",
+                                "account": "0000000002",
+                                "bank": "AEC",
+                                "bank_account_type_external_id": "FULL",
+                                "bank_account_type_id": "b1e515dhp0ptysp",
+                                "bank_name": "",
+                                "cie_agreement": "",
+                                "city": "Ciudad Prueba",
+                                "clabe": "",
+                                "code": "OGNMAMWYXXX",
+                                "country": "USA",
+                                "cover": "",
+                                "currency": "USD",
+                                "foreign": true,
+                                "owner": "Titular2",
+                                "reference": "REF-PRUEBA-1",
+                                "spid_relation_type_external_id": "",
+                                "spid_relation_type_id": "",
+                                "state": "Estado Prueba",
+                                "subsidiary": "",
+                                "subsidiary_number": ""
+                            }
+                        },
+                        "id": "pjraO7"
+                    }
+                },
+                "status": "EDITED"
+            },
+            "expedient_signature": "ec62f923e3bde12d217c44257e6b9eac",
+            "expedient_template_id": "67aa8babcbe9646f1e3b85e6",
+            "extended_fields": [],
+            "external_id": "514-0114",
+            "id": "67c8cc3d44c84041d85f9d3d",
+            "ledger_assignment": {
+                "need_ledger_assignment": false,
+                "use_allocation": false
+            },
+            "make_advance_payments": false,
+            "max_cfdi_pending_doc": 0,
+            "max_credit_days": 1,
+            "max_payment_cfdi_pending": 1,
+            "max_payment_cfdi_pending_tenant_config": 1,
+            "name": "3V GEOMATICS INC",
+            "only_se": false,
+            "require_consignment_note": "NOT_REQUIRED",
+            "rfc": "XEXX010101000",
+            "skip_reception_date_validation": false,
+            "status": "ENABLED",
+            "tax_id": "822782157",
+            "tenant_id": "t7e92apvzynif2",
+            "type": "FOREIGN",
+            "unlimited_cfdi_pending_doc": false,
+            "unlimited_payment_cfdi_pending": false,
+            "upload_sipare": false,
+            "use_advance_invoices": false,
+            "use_cash_discount": false,
+            "use_max_cfdi_pending_doc_tenant_config": false,
+            "use_max_payment_cfdi_pending_tenant_config": false,
+            "use_tenant_config_credit_days": false,
+            "use_tenant_credit_days": false,
+            "workflows": [
+                "67aa890ccbe9646f1e3b85d1"
+            ],
+            "workflows_response": [
+                {
+                    "certain_date_generation_allowed": false,
+                    "created_at": 1739229452251,
+                    "description": "",
+                    "external_id": "",
+                    "id": "67aa890ccbe9646f1e3b85d1",
+                    "is_default": false,
+                    "name": "Servicios",
+                    "plugins": {
+                        "BEFORE_STATUS_TRANSITION": []
+                    },
+                    "product": "PAYABLE_DOCUMENTS",
+                    "shipping_template_id": "67aa88b0cbe9646f1e3b85cf",
+                    "status": "AVAILABLE",
+                    "tenant_id": "t7e92apvzynif2",
+                    "workflove_id": "6296e281d9573564abceaa7d",
+                    "workflove_template_id": "67aa893def62ba5b5a9bf8df"
+                }
+            ]
+        }
+    }
+}

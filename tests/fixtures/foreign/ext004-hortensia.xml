@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cfdi:Comprobante  Exportacion="01" Fecha="2026-02-06T16:37:30" Serie="" Folio="EXT004" FormaPago="99"  MetodoPago="PPD" Moneda="USD"  SubTotal="5000.00" TipoCambio="1" TipoDeComprobante="I" Total="5000.00" Version="4.0" xmlns:cfdi="http://www.sat.gob.mx/cfd/4">
+  <cfdi:Emisor Nombre="3V GEOMATICS INC" RegimenFiscal="616" Rfc="XEXX010101000" />
+  <cfdi:Receptor Nombre="EMPRESA DE PRUEBA SA DE CV" Rfc="AAA010101AAB" UsoCFDI="G03"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto Cantidad="1" ClaveProdServ="00000000" Descripcion="Factura en USD Extanjero"  ObjetoImp="02"  ValorUnitario="5000.00" Importe="5000.00">
+			<cfdi:Impuestos>
+				<cfdi:Traslados>
+					<cfdi:Traslado Base="5000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.000000" Importe="0.00"/>
+				</cfdi:Traslados>
+			</cfdi:Impuestos>
+    </cfdi:Concepto>
+  </cfdi:Conceptos>
+  	<cfdi:Impuestos TotalImpuestosTrasladados="0.00">
+		<cfdi:Traslados>
+			<cfdi:Traslado Base="5000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.000000" Importe="0.00" />
+		</cfdi:Traslados>
+	</cfdi:Impuestos>
+  <cfdi:Addenda>
+    <cfdi:AddendaEmisor>
+      <cfdi:DoctoDatosAdi OrdenCompra="PO9001" AFE="AFE PRUEBA 1-8" DescriGastosAdi="" MtoGastosAdi=""/>
+      <cfdi:Proveedor IdBase="COPDAT" provider_id="67c8cdf010c2de209ccf5d10" external_id="514-0114" bank="Banorte" clabe="000000000000000001" account="0000000003" grupo_prov="ACRMXP" grupo_fiscal="IVA6RETSERMX" contact="Nombre2 Apellido2" contact_email="contacto3@example.com" contact_phone="5550000003" Terminos="1" CuentaContable="" TipoProveedor="FOREIGN">
+        <cfdi:DomicilioProv Calle="Calle Prueba" NumeroExterior="100" NumeroInterior="" Colonia="Colonia Prueba" Localidad="Localidad Prueba" Municipio="Municipio Prueba" Estado="Estado Prueba" Pais="MEX" CodigoPostal="00000"/>
+      </cfdi:Proveedor>
+    </cfdi:AddendaEmisor>
+  </cfdi:Addenda>
+</cfdi:Comprobante>

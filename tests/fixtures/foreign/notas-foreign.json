@@ -1,0 +1,64 @@
+{
+    "_origen": "GET /api/1.0/extern/tenants/{tenantId}/cfdis?documentTypes=FOREIGN_CREDIT_NOTE&offset=0&pageSize=200&from=2026-01-01&hideValidations=true (sandbox del portal, 2026-12-08); anonimizado, ver ORIGEN.md",
+    "items": [
+        {
+            "allow_link_po": false,
+            "certain_date_eligible": false,
+            "currency": "USD",
+            "date": "2026-02-06T00:00:00.000-06:00",
+            "description": "Nota de Crédito aplicada a un documento existente en PDP",
+            "id": "69866fbb103a31823641697d",
+            "identifier": "NCEXT001",
+            "issuer": {
+                "name": "3V GEOMATICS INC",
+                "rfc": "XEXX010101000"
+            },
+            "metadata": {
+                "additional_info": [],
+                "balance": 0,
+                "balanced_by_credit_note": false,
+                "cancelled_by_sat": false,
+                "cancelled_in_tenant": false,
+                "cfdi_status_group": "ARCHIVED",
+                "cfdi_valid": true,
+                "company_id": "t7e92apvzynif2",
+                "complementary_advanced": false,
+                "consecutive": 0,
+                "created_at": 1770418107805,
+                "force_workflow_id": false,
+                "from_reception_email": false,
+                "has_users_provider": false,
+                "in_expenses_account": false,
+                "non_base_valid": false,
+                "partially_payed": false,
+                "payment_by_factoring": false,
+                "payment_info": {
+                    "advance_payments": [],
+                    "payments": []
+                },
+                "provider_external_id": "514-0114",
+                "provider_id": "67c8cc3d44c84041d85f9d3d",
+                "provider_upload_sipare": false,
+                "status": "APPLIED",
+                "subtotal_base": 500,
+                "tenant_id": "t7e92apvzynif2",
+                "type": "CREDIT_NOTE",
+                "upload_from_tenant": false,
+                "user_uploader_id": "u7e7518oddkolui",
+                "validations": []
+            },
+            "must_link_all_concepts": false,
+            "provider_fiscal_status_response": {
+                "provider_is_clean": true,
+                "provider_name": "3V GEOMATICS INC"
+            },
+            "require_pdf_not_empty": false,
+            "restrict_only_one_po": false,
+            "template_valid": false,
+            "total": 500,
+            "total_for_prorrate": 500,
+            "type": "FOREIGN_CREDIT_NOTE",
+            "uuid": ""
+        }
+    ]
+}

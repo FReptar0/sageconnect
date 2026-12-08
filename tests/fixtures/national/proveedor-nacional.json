@@ -1,0 +1,327 @@
+{
+    "accounting_balance": {
+        "authorizing_totals": {
+            "MXN": 128900
+        },
+        "authorizing_totals_counter": 5,
+        "debt_totals": {
+            "MXN": 128900
+        },
+        "debt_totals_counter": 5,
+        "payed_totals": {
+            "MXN": 1487690.01
+        },
+        "payed_totals_counter": 12,
+        "paying_totals": {
+            "MXN": 0
+        },
+        "paying_totals_counter": 0
+    },
+    "allow_invoice_reception": true,
+    "allow_make_advance_payments": false,
+    "black_list_validations": {
+        "canceled_result": {
+            "is_clean": true,
+            "published": 1754583600478,
+            "status": "LIMPIO"
+        },
+        "enforceable_result": {
+            "is_clean": true,
+            "published": 1754583600478,
+            "status": "LIMPIO"
+        },
+        "firm_result": {
+            "is_clean": true,
+            "published": 1754583600478,
+            "status": "LIMPIO"
+        },
+        "not_located": {
+            "is_clean": true,
+            "published": 1596145920000,
+            "status": "LOCALIZADO"
+        },
+        "sentences_result": {
+            "is_clean": true,
+            "published": 1754583600478,
+            "status": "LIMPIO"
+        }
+    },
+    "blacklist_str": "LOCALIZADO, Limpio, Limpio, Limpio, Limpio",
+    "certain_date_generation_allowed": false,
+    "changed": false,
+    "classifications_str": "Clasificacion2",
+    "companies": [
+        "t7e92apvzynif2"
+    ],
+    "company_objects": [
+        {
+            "active": true,
+            "allow_invoice_reception": true,
+            "cp": "00000",
+            "created_at": 1739229132000,
+            "external_id": "AAA010101AAB",
+            "id": "t7e92apvzynif2",
+            "name": "EMPRESA DE PRUEBA SA DE CV",
+            "related": false,
+            "rfc": "AAA010101AAB"
+        }
+    ],
+    "country": "MEX",
+    "credit_days": 1,
+    "delivers_other_product_services": false,
+    "efos": {
+        "is_clean": false,
+        "published": 1592460000000,
+        "rfc": "AAA010101AAA",
+        "status": "LIMPIO"
+    },
+    "expedient": {
+        "addresses": {
+            "WfqcJB": {
+                "accepted_at": 1752167166387,
+                "status": "ACCEPTED",
+                "updated_at": 1751931585798,
+                "value": {
+                    "city": "Ciudad Prueba",
+                    "country": "MEX",
+                    "exterior_number": "100",
+                    "interior_number": "1",
+                    "state": "Estado Prueba",
+                    "street": "Calle Prueba",
+                    "suburb": "Colonia Prueba",
+                    "zip_code": "00000"
+                }
+            }
+        },
+        "approved": 1791923281679,
+        "bank_accounts": {
+            "pjraO7": {
+                "accepted_at": 1752167166387,
+                "bank_account_type": {
+                    "created_at": 1705006835000,
+                    "external_id": "FULL",
+                    "id": "b1e515dhp0ptysp",
+                    "type_account": "Completa"
+                },
+                "status": "ACCEPTED",
+                "updated_at": 1751931664312,
+                "value": {
+                    "aba_code": "",
+                    "account": "0000000004",
+                    "bank": "40012",
+                    "bank_abm_code": "012",
+                    "bank_account_type_external_id": "FULL",
+                    "bank_account_type_id": "b1e515dhp0ptysp",
+                    "bank_name": "BBVA Bancomer",
+                    "cie_agreement": "",
+                    "city": "",
+                    "clabe": "000000000000000002",
+                    "code": "",
+                    "country": "MEX",
+                    "cover": "tenants/t7e92apvzynif2/providers/bbbb00000000000000000001/expedients/caratula-pjraO7-Ci3x.pdf",
+                    "currency": "MXN",
+                    "foreign": false,
+                    "name": "BBVA Bancomer",
+                    "owner": "Titular3",
+                    "reference": "",
+                    "spid_relation_type_external_id": "",
+                    "spid_relation_type_id": "",
+                    "state": "",
+                    "subsidiary": "0048",
+                    "subsidiary_number": "0048"
+                }
+            }
+        },
+        "contacts": {
+            "hJL7Zf": {
+                "accepted_at": 1791923281679,
+                "status": "ACCEPTED",
+                "updated_at": 1791923268557,
+                "value": {
+                    "email": "contacto4@example.com",
+                    "first_name": "Nombre4",
+                    "last_name": "Apellido4",
+                    "phone": "5550000004"
+                }
+            },
+            "8MHNlv": {
+                "accepted_at": 1752167166387,
+                "status": "ACCEPTED",
+                "updated_at": 1751931539053,
+                "value": {
+                    "email": "contacto5@example.com",
+                    "first_name": "Nombre5",
+                    "last_name": "Apellido4",
+                    "phone": "5550000004"
+                }
+            }
+        },
+        "expedient_template_id": "67aa8b94cbe9646f1e3b85e4",
+        "expired": false,
+        "fields": {
+            "rLxnzW": {
+                "accepted_at": 1752167166387,
+                "field_external_id": "METODOPAGO",
+                "history": [],
+                "post_status_change_plugins_information": [],
+                "privado": false,
+                "status": "ACCEPTED",
+                "updated_at": 1751931724179,
+                "value": "03-Transferencia",
+                "value_external_id": "Transferencia"
+            },
+            "xnuk2N": {
+                "accepted_at": 1752167166387,
+                "field_external_id": "FORMAPAGO",
+                "history": [],
+                "post_status_change_plugins_information": [],
+                "privado": false,
+                "status": "ACCEPTED",
+                "updated_at": 1751931730016,
+                "value": "Interbancario",
+                "value_external_id": "A"
+            },
+            "ja2jKp": {
+                "accepted_at": 1752167166387,
+                "field_external_id": "Grupo_de_proveedores",
+                "history": [],
+                "post_status_change_plugins_information": [],
+                "privado": false,
+                "status": "ACCEPTED",
+                "updated_at": 1751931705785,
+                "value": "Acreedores Diversos MXP",
+                "value_external_id": "ACRMXP"
+            },
+            "daWxe3": {
+                "accepted_at": 1752167166387,
+                "field_external_id": "Grupo_de_impuestos",
+                "history": [],
+                "post_status_change_plugins_information": [],
+                "privado": false,
+                "status": "ACCEPTED",
+                "updated_at": 1751931694900,
+                "value": "HONORARIOS RETENCION",
+                "value_external_id": "HONOR2010"
+            },
+            "dwQhAu": {
+                "accepted_at": 1752167166387,
+                "field_external_id": "Formato_de_evaluacion_interna",
+                "history": [],
+                "post_status_change_plugins_information": [],
+                "privado": false,
+                "status": "ACCEPTED",
+                "updated_at": 1751931677748,
+                "value": "tenants/t7e92apvzynif2/providers/bbbb00000000000000000001/expedients/dwQhAu-p2dj.pdf"
+            }
+        },
+        "has_data": true,
+        "last_review": 1791923281679,
+        "payment_bank_accounts": {
+            "MXN": {
+                "data": {
+                    "accepted_at": 1752167166387,
+                    "status": "ACCEPTED",
+                    "updated_at": 1751931664312,
+                    "value": {
+                        "aba_code": "",
+                        "account": "0000000004",
+                        "bank": "40012",
+                        "bank_abm_code": "012",
+                        "bank_account_type_external_id": "FULL",
+                        "bank_account_type_id": "b1e515dhp0ptysp",
+                        "bank_name": "",
+                        "cie_agreement": "",
+                        "city": "",
+                        "clabe": "000000000000000002",
+                        "code": "",
+                        "country": "MEX",
+                        "cover": "tenants/t7e92apvzynif2/providers/bbbb00000000000000000001/expedients/caratula-pjraO7-Ci3x.pdf",
+                        "currency": "MXN",
+                        "foreign": false,
+                        "name": "BBVA Bancomer",
+                        "owner": "Titular3",
+                        "reference": "",
+                        "spid_relation_type_external_id": "",
+                        "spid_relation_type_id": "",
+                        "state": "",
+                        "subsidiary": "0048",
+                        "subsidiary_number": "0048"
+                    }
+                },
+                "id": "pjraO7"
+            }
+        },
+        "status": "ACCEPTED"
+    },
+    "expedient_signature": "208db4d7970288f4ee2677c4b029e2b0",
+    "expedient_template_id": "67aa8b94cbe9646f1e3b85e4",
+    "extended_fields": [],
+    "external_id": "513-0017",
+    "id": "bbbb00000000000000000001",
+    "ledger_assignment": {
+        "need_ledger_assignment": false,
+        "use_allocation": false
+    },
+    "make_advance_payments": false,
+    "max_cfdi_pending_doc": 0,
+    "max_credit_days": 1,
+    "max_payment_cfdi_pending": 3,
+    "max_payment_cfdi_pending_tenant_config": 1,
+    "name": "PROVEEDOR NACIONAL DE PRUEBA SA DE CV",
+    "only_se": false,
+    "require_consignment_note": "NOT_REQUIRED",
+    "rfc": "AAA010101AAA",
+    "skip_reception_date_validation": false,
+    "status": "ENABLED",
+    "tax_id": "",
+    "tenant_id": "t7e92apvzynif2",
+    "type": "REGULAR",
+    "unlimited_cfdi_pending_doc": false,
+    "unlimited_payment_cfdi_pending": false,
+    "upload_sipare": false,
+    "use_advance_invoices": false,
+    "use_cash_discount": false,
+    "use_max_cfdi_pending_doc_tenant_config": false,
+    "use_max_payment_cfdi_pending_tenant_config": false,
+    "use_tenant_config_credit_days": false,
+    "use_tenant_credit_days": false,
+    "workflows": [
+        "67aa890ccbe9646f1e3b85d1",
+        "6838e8ba5b5bac0e1ade18f7"
+    ],
+    "workflows_response": [
+        {
+            "certain_date_generation_allowed": false,
+            "created_at": 1739229452251,
+            "description": "",
+            "external_id": "",
+            "id": "67aa890ccbe9646f1e3b85d1",
+            "is_default": false,
+            "name": "Servicios",
+            "plugins": {
+                "BEFORE_STATUS_TRANSITION": []
+            },
+            "product": "PAYABLE_DOCUMENTS",
+            "shipping_template_id": "67aa88b0cbe9646f1e3b85cf",
+            "status": "AVAILABLE",
+            "tenant_id": "t7e92apvzynif2",
+            "workflove_id": "6296e281d9573564abceaa7d",
+            "workflove_template_id": "67aa893def62ba5b5a9bf8df"
+        },
+        {
+            "certain_date_generation_allowed": false,
+            "created_at": 1748560058857,
+            "description": "",
+            "external_id": "",
+            "id": "6838e8ba5b5bac0e1ade18f7",
+            "is_default": false,
+            "name": "Servicios 2",
+            "product": "PAYABLE_DOCUMENTS",
+            "shipping_template_id": "6838e7f85b5bac0e1ade18f5",
+            "status": "AVAILABLE",
+            "tenant_id": "t7e92apvzynif2",
+            "workflove_id": "6296e281d9573564abceaa7d",
+            "workflove_template_id": "6838e8ec73c8994e0f84e1c7"
+        }
+    ]
+}

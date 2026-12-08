@@ -1,0 +1,317 @@
+{
+    "_origen": "GET /api/1.0/extern/tenants/{tenantId}/cfdis?documentTypes=FOREIGN&offset=0&pageSize=200&from=2026-01-01&hideValidations=true (sandbox del portal, 2026-12-08); anonimizado, ver ORIGEN.md",
+    "items": [
+        {
+            "allow_link_po": false,
+            "certain_date_eligible": false,
+            "currency": "USD",
+            "date": "2026-12-07T00:00:00.000-06:00",
+            "description": "Comentarios",
+            "id": "6b1715048017af774244631c",
+            "identifier": "EXT005",
+            "issuer": {
+                "name": "CAD SGS CANADA INC",
+                "rfc": "XEXX010101000"
+            },
+            "metadata": {
+                "additional_info": [
+                    {
+                        "field": {
+                            "external_id": "Orden_de_compra",
+                            "id": "fqhkuwrvnyg",
+                            "name": "Orden de Compra",
+                            "type": "TEXT"
+                        },
+                        "name": "Orden de Compra",
+                        "type": "TEXT"
+                    },
+                    {
+                        "field": {
+                            "external_id": "OC_PDF",
+                            "id": "7owuz7efpn",
+                            "name": "Orden de compra en PDF",
+                            "type": "FILE"
+                        },
+                        "name": "Orden de compra en PDF",
+                        "type": "FILE"
+                    },
+                    {
+                        "field": {
+                            "id": "wrmldw28ssm",
+                            "name": "Soporte de evidencias",
+                            "type": "FILE"
+                        },
+                        "name": "Soporte de evidencias",
+                        "type": "FILE"
+                    },
+                    {
+                        "field": {
+                            "external_id": "AFE",
+                            "id": "1f4ub1cc9fm",
+                            "name": "AFE",
+                            "type": "TEXT"
+                        },
+                        "name": "AFE",
+                        "type": "TEXT"
+                    },
+                    {
+                        "field": {
+                            "external_id": "OC",
+                            "id": "h3lk02nvop5",
+                            "name": "OC",
+                            "type": "62db496ac087877b6920ee0e"
+                        },
+                        "name": "OC",
+                        "type": "62db496ac087877b6920ee0e"
+                    }
+                ],
+                "balance": 1500,
+                "balanced_by_credit_note": false,
+                "cancelled_by_sat": false,
+                "cancelled_in_tenant": false,
+                "cfdi_status_group": "IN_PROCESS",
+                "cfdi_valid": false,
+                "company_id": "t7e92apvzynif2",
+                "complementary_advanced": false,
+                "consecutive": 0,
+                "created_at": 1796674819964,
+                "force_workflow_id": false,
+                "from_reception_email": false,
+                "has_users_provider": false,
+                "in_expenses_account": false,
+                "non_base_valid": false,
+                "partially_payed": false,
+                "payment_by_factoring": false,
+                "payment_info": {
+                    "advance_payments": [],
+                    "payments": []
+                },
+                "provider_external_id": "568-0010",
+                "provider_id": "67f6a3b730e2120bb94c373d",
+                "provider_upload_sipare": false,
+                "send_at": 1796674820173,
+                "shipping_data": {
+                    "fields": {
+                        "1f4ub1cc9fm": {
+                            "external_id": "AFE"
+                        },
+                        "fqhkuwrvnyg": {
+                            "external_id": "Orden_de_compra"
+                        },
+                        "h3lk02nvop5": {
+                            "external_id": "OC"
+                        },
+                        "wrmldw28ssm": {},
+                        "7owuz7efpn": {
+                            "external_id": "OC_PDF"
+                        }
+                    },
+                    "fields_by_external_id": {},
+                    "read_only": false
+                },
+                "status": "IN_RECEPTION",
+                "subtotal_base": 1500,
+                "tenant_id": "t7e92apvzynif2",
+                "type": "INVOICE",
+                "upload_from_tenant": false,
+                "user_uploader_id": "u7e7518oddkolui",
+                "validations": [],
+                "workflow_id": "6838e8ba5b5bac0e1ade18f7"
+            },
+            "must_link_all_concepts": false,
+            "provider_fiscal_status_response": {
+                "provider_is_clean": true,
+                "provider_name": "CAD SGS CANADA INC"
+            },
+            "require_pdf_not_empty": false,
+            "restrict_only_one_po": false,
+            "template_valid": false,
+            "total": 1500,
+            "total_for_prorrate": 1500,
+            "type": "FOREIGN",
+            "uuid": ""
+        },
+        {
+            "allow_link_po": false,
+            "certain_date_eligible": false,
+            "currency": "USD",
+            "date": "2026-02-06T16:37:30.737-06:00",
+            "description": "Factura en USD Extanjero",
+            "id": "69866d79103a318236416976",
+            "identifier": "EXT004",
+            "issuer": {
+                "name": "3V GEOMATICS INC",
+                "rfc": "XEXX010101000"
+            },
+            "metadata": {
+                "additional_info": [
+                    {
+                        "field": {
+                            "external_id": "Orden_de_compra",
+                            "id": "irjoq6hds5k",
+                            "name": "Orden de compra",
+                            "type": "TEXT"
+                        },
+                        "name": "Orden de compra",
+                        "type": "TEXT",
+                        "updated_at": 1770417539599,
+                        "value": {
+                            "raw": "PO9001"
+                        },
+                        "value_raw": "PO9001"
+                    },
+                    {
+                        "field": {
+                            "id": "cowrr4blbo",
+                            "name": "Orden de Compra en PDF",
+                            "type": "FILE"
+                        },
+                        "name": "Orden de Compra en PDF",
+                        "type": "FILE",
+                        "updated_at": 1770417604606,
+                        "value": {
+                            "raw": "tenants/t7e92apvzynif2/cfdis/69866d79103a318236416976/attachments/cowrr4blbo.pdf"
+                        },
+                        "value_raw": "tenants/t7e92apvzynif2/cfdis/69866d79103a318236416976/attachments/cowrr4blbo.pdf"
+                    },
+                    {
+                        "field": {
+                            "id": "dooyudrvti",
+                            "name": "Soporte de evidencias",
+                            "type": "FILE"
+                        },
+                        "name": "Soporte de evidencias",
+                        "type": "FILE",
+                        "updated_at": 1770417557631,
+                        "value": {
+                            "raw": "tenants/t7e92apvzynif2/cfdis/69866d79103a318236416976/attachments/dooyudrvti.pdf"
+                        },
+                        "value_raw": "tenants/t7e92apvzynif2/cfdis/69866d79103a318236416976/attachments/dooyudrvti.pdf"
+                    },
+                    {
+                        "field": {
+                            "external_id": "AFE",
+                            "id": "7v11v8plk85",
+                            "name": "AFE",
+                            "type": "TEXT"
+                        },
+                        "name": "AFE",
+                        "type": "TEXT",
+                        "updated_at": 1770417611446,
+                        "value": {
+                            "raw": "AFE PRUEBA 1-8"
+                        },
+                        "value_raw": "AFE PRUEBA 1-8"
+                    },
+                    {
+                        "field": {
+                            "external_id": "OC",
+                            "id": "khvecrxnuuq",
+                            "name": "Orden de compra",
+                            "type": "62db496ac087877b6920ee0e"
+                        },
+                        "name": "Orden de compra",
+                        "type": "62db496ac087877b6920ee0e"
+                    }
+                ],
+                "additional_info_read_only": false,
+                "authorized_at": 1770417646248,
+                "authorizer_name": "Nombre1 Apellido1",
+                "balance": 4500,
+                "balanced_by_credit_note": false,
+                "cancelled_by_sat": false,
+                "cancelled_in_tenant": false,
+                "cfdi_status_group": "RECEIVED",
+                "cfdi_valid": false,
+                "comments": "Autorizado 2",
+                "company_id": "t7e92apvzynif2",
+                "complementary_advanced": false,
+                "consecutive": 0,
+                "created_at": 1770417529474,
+                "force_workflow_id": false,
+                "from_reception_email": false,
+                "has_users_provider": false,
+                "in_expenses_account": false,
+                "non_base_valid": false,
+                "partially_payed": false,
+                "payment_by_factoring": false,
+                "payment_info": {
+                    "advance_payments": [],
+                    "credit_notes": [
+                        {
+                            "amount": 500,
+                            "application_date": 1770418107971,
+                            "cfdi_credit_note_id": "69866fbb103a31823641697d",
+                            "new_balance": 4500,
+                            "new_subtotal": 5000,
+                            "old_balance": 5000,
+                            "old_subtotal": 5000,
+                            "subtotal": 0
+                        }
+                    ],
+                    "payment_deadline": 1770530399999,
+                    "payment_due": 1770530399999,
+                    "payments": []
+                },
+                "provider_external_id": "514-0114",
+                "provider_id": "67c8cc3d44c84041d85f9d3d",
+                "provider_upload_sipare": false,
+                "send_at": 1770417529778,
+                "sender_to_review_name": "Nombre1 Apellido1",
+                "shipping_data": {
+                    "fields": {
+                        "7v11v8plk85": {
+                            "external_id": "AFE",
+                            "updated_at": 1770417611446,
+                            "value": "AFE PRUEBA 1-8"
+                        },
+                        "irjoq6hds5k": {
+                            "external_id": "Orden_de_compra",
+                            "updated_at": 1770417539599,
+                            "value": "PO9001"
+                        },
+                        "dooyudrvti": {
+                            "updated_at": 1770417557631,
+                            "value": "tenants/t7e92apvzynif2/cfdis/69866d79103a318236416976/attachments/dooyudrvti.pdf"
+                        },
+                        "cowrr4blbo": {
+                            "updated_at": 1770417604606,
+                            "value": "tenants/t7e92apvzynif2/cfdis/69866d79103a318236416976/attachments/cowrr4blbo.pdf"
+                        },
+                        "khvecrxnuuq": {
+                            "external_id": "OC"
+                        }
+                    },
+                    "fields_by_external_id": {
+                        "AFE": "AFE PRUEBA 1-8",
+                        "Orden_de_compra": "PO9001"
+                    },
+                    "read_only": false
+                },
+                "status": "PENDING_PAYMENT",
+                "subtotal_base": 5000,
+                "tenant_id": "t7e92apvzynif2",
+                "type": "INVOICE",
+                "upload_from_tenant": false,
+                "user_authorizer_id": "u7e7518oddkolui",
+                "user_sender_to_review_id": "u7e7518oddkolui",
+                "user_uploader_id": "u7e7518oddkolui",
+                "user_verifier_id": "u7e7518oddkolui",
+                "validations": [],
+                "workflow_id": "67aa890ccbe9646f1e3b85d1"
+            },
+            "must_link_all_concepts": false,
+            "provider_fiscal_status_response": {
+                "provider_is_clean": true,
+                "provider_name": "3V GEOMATICS INC"
+            },
+            "require_pdf_not_empty": false,
+            "restrict_only_one_po": false,
+            "template_valid": false,
+            "total": 5000,
+            "total_for_prorrate": 5000,
+            "type": "FOREIGN",
+            "uuid": ""
+        }
+    ]
+}
