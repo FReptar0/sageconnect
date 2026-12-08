@@ -20,6 +20,7 @@ const LOG_TYPES = [
     // CFDI Processing Logs
     'GetTypesCFDI',
     'CFDI_Downloader',
+    'ForeignDocs',
     'SagePaymentController',
     'PortalPaymentController',
     
