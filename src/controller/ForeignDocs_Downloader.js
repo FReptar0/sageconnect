@@ -24,9 +24,16 @@
 // config se lee en cada llamada, nunca al cargar el módulo. Un aviso que se repite se registra en
 // cada ciclo, hasta que se corrija el dato.
 //
-// Solo lanza por configuración: la empresa no existe, falta la fecha de corte o falta la carpeta de
-// descargas. Un error de SQL, del portal o de escritura aparta solo a su documento, que se vuelve a
-// intentar en el ciclo siguiente, y el lazo sigue con los demás.
+// Solo lanza por configuración: la empresa no existe, falta la fecha de corte, falta la carpeta de
+// descargas o la de ensayo no sirve. Un error de SQL, del portal o de escritura aparta solo a su
+// documento, que se vuelve a intentar en el ciclo siguiente, y el lazo sigue con los demás.
+//
+// Modo ensayo (D-18, plan 26-07): con opciones, downloadForeignDocs(index, { outDir, startDate })
+// recorre el mismo camino (D-01) y solo cambia dos cosas: escribe en outDir en lugar de
+// DOWNLOADS_PATH y, si viene startDate, usa esa fecha de corte en esa llamada (D-20). Antes de
+// listar se niega a usar DOWNLOADS_PATH o una carpeta dentro de ella, así que el importador nunca ve
+// un XML del ensayo. Cada línea que deja en ForeignDocs.log termina en " modo=ensayo". Lo usa
+// src/scripts/foreign-docs-query.js.
 //
 // La consulta de existencia es PROVISIONAL (D-08): la sustituye la de Hortensia en 26-08.
 
@@ -106,6 +113,10 @@ const FOLIO_MAX_LENGTH = 22;
 const IDBASE_SQL = "SELECT COALESCE(idCia, 'NOT_FOUND') AS Resultado FROM FESAPARAM" +
     " WHERE idCia IN (SELECT idCia FROM FESAPARAM WHERE Parametro = 'RFCReceptor' AND Valor = @rfc)" +
     " AND Parametro = 'DataBase'";
+
+// D-18: la marca que cierra cada línea del ensayo. El ensayo escribe en ForeignDocs.log, el mismo
+// archivo del ciclo, y con ella sus líneas no se confunden.
+const MARCA_ENSAYO = ' modo=ensayo';
 
 // D-16: los motivos que se registran en error; los demás avisos, sin-oc incluido, van en warn.
 const MOTIVOS_EN_ERROR = Object.freeze(['error-sql', 'error-portal', 'error-escritura']);
@@ -202,9 +213,10 @@ async function obtenerProveedor(tenant, providerId, cache) {
  * busca *.xml (M-1). El renombrado reemplaza un archivo anterior del mismo documento, así que nunca
  * hay copias. Si algo falla, borra el .tmp (un ENOENT se ignora; otro error queda en warn) y relanza
  * el error original. Devuelve la ruta final. Cada operación se llama como fs.promises.<op>, en el
- * momento, para que las pruebas puedan espiarla.
+ * momento, para que las pruebas puedan espiarla. marca cierra la línea del temporal: '' en el ciclo
+ * y MARCA_ENSAYO en el ensayo.
  */
-async function escribirXml(dir, id, xml) {
+async function escribirXml(dir, id, xml, marca = '') {
     const final = path.join(dir, 'EXT_' + id + '.xml');
     const temporal = final + '.tmp';
     try {
@@ -217,7 +229,7 @@ async function escribirXml(dir, id, xml) {
         } catch (borrado) {
             if (!borrado || borrado.code !== 'ENOENT') {
                 logGenerator(LOG_FILE, 'warn', `[EXTRANJEROS-TMP] archivo=${valorLog(path.basename(temporal))}` +
-                    ` error=${valorLog(mensajeDe(borrado))}`);
+                    ` error=${valorLog(mensajeDe(borrado))}${marca}`);
             }
         }
         throw err;
@@ -329,7 +341,7 @@ async function procesarDocumento(llamada, tipo, item) {
     }
     try {
         await llamada.prepararCarpeta();
-        registro.archivo = await escribirXml(llamada.dir, doc.id, xml);
+        registro.archivo = await escribirXml(llamada.dir, doc.id, xml, llamada.marca);
     } catch (err) {
         return aviso('error-escritura', mensajeDe(err));
     }
@@ -346,14 +358,41 @@ async function procesarDocumento(llamada, tipo, item) {
  * error-escritura, y en warn para los demás. Los valores del portal van por valorLog y el id por
  * idLog, así que ninguno puede partir la línea ni hacerla pasar por otra (T-26-04). Lleva tenant,
  * tipo, folio, clave del proveedor, id y motivo; nunca cuenta, CLABE, correo ni teléfono (T-26-27).
+ * marca cierra la línea: '' en el ciclo y MARCA_ENSAYO en el ensayo, fija y fuera del detalle.
  */
-function registrarAviso(tenant, registro, detalle) {
+function registrarAviso(tenant, registro, detalle, marca = '') {
     const nivel = MOTIVOS_EN_ERROR.includes(registro.motivo) ? 'error' : 'warn';
     const proveedor = registro.proveedor === null ? '-' : valorLog(registro.proveedor);
     const extra = detalle === null || detalle === undefined ? '' : ` detalle=${valorLog(detalle)}`;
     logGenerator(LOG_FILE, nivel, `[EXTRANJEROS-AVISO] tenant=${idLog(tenant.id)} tipo=${registro.tipo}` +
         ` folio=${valorLog(registro.folio)} proveedor=${proveedor} id=${idLog(registro.id)}` +
-        ` motivo=${registro.motivo}${extra}`);
+        ` motivo=${registro.motivo}${extra}${marca}`);
+}
+
+/**
+ * La carpeta de ensayo, resuelta (D-18, T-26-06). Lanza si no es una ruta, o si es DOWNLOADS_PATH o
+ * está dentro de ella: el importador lee esa carpeta y el ensayo nunca le deja nada. Las dos rutas se
+ * comparan resueltas (sin .. ni separador final, y una relativa contra el directorio actual) y, en
+ * Windows, sin distinguir mayúsculas, como su sistema de archivos. Sin DOWNLOADS_PATH en la config no
+ * hay carpeta que proteger.
+ */
+function carpetaDeEnsayo(outDir) {
+    if (typeof outDir !== 'string' || outDir.trim() === '') {
+        throw new Error('downloadForeignDocs: una llamada con opciones es un ensayo y necesita outDir, la carpeta de ensayo');
+    }
+    const destino = path.resolve(outDir);
+    const descargas = config.paths?.downloads;
+    if (typeof descargas === 'string' && descargas.trim() !== '') {
+        const comparable = (ruta) => (process.platform === 'win32' ? ruta.toLowerCase() : ruta);
+        const protegida = comparable(path.resolve(descargas));
+        const candidata = comparable(destino);
+        // Una raíz (E:\ o /) ya termina en el separador; cualquier otra carpeta, no.
+        const prefijo = protegida.endsWith(path.sep) ? protegida : protegida + path.sep;
+        if (candidata === protegida || candidata.startsWith(prefijo)) {
+            throw new Error('downloadForeignDocs: la carpeta de ensayo no puede ser DOWNLOADS_PATH ni estar dentro de ella');
+        }
+    }
+    return destino;
 }
 
 /**
@@ -361,27 +400,52 @@ function registrarAviso(tenant, registro, detalle) {
  * config.paths.downloads, config.schedule y la empresa en cada llamada.
  *
  * @param {number} index - Índice de la empresa en config.portal.tenants.
+ * @param {{ outDir?: string, startDate?: string }} [opts] - Sin opciones (o con {}) es el ciclo:
+ *   escribe en DOWNLOADS_PATH con FOREIGN_DOCS_START_DATE. Con opciones es el ensayo del script
+ *   foreign-docs-query.js (D-18): outDir es obligatoria y es la carpeta donde escribe en lugar de
+ *   DOWNLOADS_PATH (no puede ser DOWNLOADS_PATH ni estar dentro de ella); startDate (AAAA-MM-DD),
+ *   si viene, sustituye a FOREIGN_DOCS_START_DATE solo en esa llamada (D-20). Todo lo demás es el
+ *   mismo camino que el ciclo (D-01), y cada línea del ensayo termina en " modo=ensayo".
  * @returns {Promise<{ tenant: string, corte: 'completo'|'presupuesto', cuenta: object, documentos: object[] }>}
  *   cuenta = { facturas, notas, antes_del_corte, ya_en_sage, escritos, sin_oc, avisos, error_sql,
  *   sin_procesar }. Los contadores parten el lote: facturas + notas = antes_del_corte + ya_en_sage +
  *   escritos + avisos + error_sql + sin_procesar, y sin_oc cuenta los escritos sin OC. documentos
- *   trae un registro por documento, en el orden del lote (ver registroDe).
- * @throws {Error} solo por configuración: la empresa no existe, falta una fecha de corte real o
- *   falta la carpeta de descargas.
+ *   trae un registro por documento, en el orden del lote (ver registroDe). El ensayo trae además
+ *   modo: 'ensayo' y outDir, la carpeta resuelta; el ciclo conserva los cuatro campos de 26-05.
+ * @throws {Error} solo por configuración y antes de listar: la empresa no existe, falta una fecha
+ *   de corte real (o la de startDate no lo es), falta la carpeta de descargas en el ciclo, o la de
+ *   ensayo falta o es DOWNLOADS_PATH o está dentro de ella.
  */
-async function downloadForeignDocs(index) {
+async function downloadForeignDocs(index, opts = {}) {
     const t0 = Date.now();
     const tenant = config.portal.tenants[index];
     if (!tenant) {
         throw new Error(`downloadForeignDocs: no existe la empresa con index=${index}`);
     }
-    const startDate = config.foreignDocs?.startDate;
-    if (!isRealIsoDate(startDate)) {
+
+    // D-18: una llamada con opciones es un ensayo, y un ensayo siempre trae su carpeta. Así ninguna
+    // llamada escribe en DOWNLOADS_PATH con una fecha que no sea la del .env, ni por una opción mal
+    // escrita.
+    const opciones = opts ?? {};
+    const ensayo = Object.keys(opciones).length > 0;
+    const marca = ensayo ? MARCA_ENSAYO : '';
+    let dir = ensayo ? carpetaDeEnsayo(opciones.outDir) : null;
+
+    let startDate = config.foreignDocs?.startDate;
+    if (ensayo && opciones.startDate !== undefined && opciones.startDate !== null) {
+        // D-20: la fecha del ensayo se valida como la de la configuración.
+        if (!isRealIsoDate(opciones.startDate)) {
+            throw new Error(`downloadForeignDocs: la fecha de corte ${valorLog(opciones.startDate)} no es una fecha real AAAA-MM-DD`);
+        }
+        startDate = opciones.startDate;
+    } else if (!isRealIsoDate(startDate)) {
         throw new Error('downloadForeignDocs: falta la fecha de corte real en FOREIGN_DOCS_START_DATE');
     }
-    const dir = config.paths?.downloads;
-    if (typeof dir !== 'string' || dir.trim() === '') {
-        throw new Error('downloadForeignDocs: falta la carpeta de descargas (DOWNLOADS_PATH)');
+    if (!ensayo) {
+        dir = config.paths?.downloads;
+        if (typeof dir !== 'string' || dir.trim() === '') {
+            throw new Error('downloadForeignDocs: falta la carpeta de descargas (DOWNLOADS_PATH)');
+        }
     }
     const limite = t0 + Math.floor(config.schedule.stepTimeoutMs * DEADLINE_FRACTION);
     const corteDia = startDate.trim();
@@ -393,6 +457,7 @@ async function downloadForeignDocs(index) {
         tenant,
         corteDia,
         dir,
+        marca,
         nombreEmpresa: config.app?.company,
         proveedores: new Map(),
         idBase: () => {
@@ -453,7 +518,7 @@ async function downloadForeignDocs(index) {
             cuenta.sin_oc++;
         }
         if (registro.resultado === 'aviso' || registro.resultado === 'error-sql' || registro.motivo === 'sin-oc') {
-            registrarAviso(tenant, registro, detalle);
+            registrarAviso(tenant, registro, detalle, marca);
         }
     }
 
@@ -462,9 +527,11 @@ async function downloadForeignDocs(index) {
         `[EXTRANJEROS] tenant=${idLog(tenant.id)} facturas=${cuenta.facturas} notas=${cuenta.notas}` +
         ` antes_del_corte=${cuenta.antes_del_corte} ya_en_sage=${cuenta.ya_en_sage} escritos=${cuenta.escritos}` +
         ` sin_oc=${cuenta.sin_oc} avisos=${cuenta.avisos} error_sql=${cuenta.error_sql}` +
-        ` sin_procesar=${cuenta.sin_procesar} corte=${corte} ms=${Date.now() - t0}`);
+        ` sin_procesar=${cuenta.sin_procesar} corte=${corte} ms=${Date.now() - t0}${marca}`);
 
-    return { tenant: tenant.id, corte, cuenta, documentos };
+    const resultado = { tenant: tenant.id, corte, cuenta, documentos };
+    // Solo el ensayo dice su modo y su carpeta: el ciclo conserva el contrato de 26-05.
+    return ensayo ? { ...resultado, modo: 'ensayo', outDir: dir } : resultado;
 }
 
 module.exports = {
