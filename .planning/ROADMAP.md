@@ -140,7 +140,7 @@ Plans:
 **Origen:** fase 3 del plan de Capstone, punto 1 (el punto 2, botón «Facturas», se descartó el 2026-12-04). Reunión del 2026-12-07: llave proveedor + folio, importador ya desarrollado, lista y probada internamente el 14-15 dic, demo con Memo el 17-18 dic.
 **Requirements:** [REQ-26-01, REQ-26-02, REQ-26-03, REQ-26-04, REQ-26-05, REQ-26-06, REQ-26-07, REQ-26-08, REQ-26-09, REQ-26-10, REQ-26-11, REQ-26-12, REQ-26-13, REQ-26-14, REQ-26-15, REQ-26-16, REQ-26-17] (detalle en `26-SPEC.md`)
 **Depends on:** Phase 24 (paginación de la descarga)
-**Plans:** 6/10 plans executed
+**Plans:** 7/10 plans executed
 
 Plans:
 **Wave 1**
@@ -162,7 +162,7 @@ Plans:
 - [x] 26-06-PLAN.md — Paso downloadForeignDocs en forResponse sin relanzar, compuerta por ejecución y visibilidad (background.js, con la aprobación de 26-02) [wave 6]
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 26-07-PLAN.md — Modo ensayo, script foreign-docs-query.js de solo lectura (con revisión de columnas) y documentación [wave 7]
+- [x] 26-07-PLAN.md — Modo ensayo, script foreign-docs-query.js de solo lectura (con revisión de columnas) y documentación [wave 7]
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 26-08-PLAN.md — Insumos de Hortensia (consulta y TipoCambio) y forma de la OC asignada en el sandbox [wave 8]
@@ -394,4 +394,4 @@ Plans:
 | 22. Botones ejecucion x tarea | v2.4      | 0/4            | Planned  | —          |
 | 23. Boton invoca importador   | v2.4      | 4/4            | Complete | 2026-09-07 |
 | 24. Paginar descarga CFDIs    | v2.4      | 4/4            | Complete | 2026-10-16 |
-| 26. Extranjeros: descarga y XML | v2.4    | 6/10 | In Progress|  |
+| 26. Extranjeros: descarga y XML | v2.4    | 7/10 | In Progress|  |
