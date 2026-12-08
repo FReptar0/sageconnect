@@ -57,13 +57,14 @@ If the card is stuck on the same step for more than ~15 minutes:
 E:\sageconnect-dist\logs\sageconnect\YYYY-MM-DD\
 ```
 
-with one file per process / route / controller. The 5 most useful for triage:
+with one file per process / route / controller. The 6 most useful for triage:
 
 - `ForResponse.log` — the cron orchestration. `[START]`, `[COMPLETE]`, `[TIMEOUT]` entries by tenant index.
 - `CronScheduler.log` — node-cron decisions, lock acquisition, `lock:timeout` events.
 - `ChildProcess.log` — the `ImportaFacturasFocaltec.exe` spawn, SIGTERM cascade, taskkill events.
 - `LicenseValidator.log` — license check outcomes, cache hits, retry attempts.
 - `ServerStatus.log` — startup banner and graceful shutdown lines.
+- `ForeignDocs.log` — the foreign-supplier invoices step (§ Foreign supplier invoices): one `[EXTRANJEROS]` line per tenant and cycle, one `[EXTRANJEROS-AVISO]` line per document it could not write, and a single `[EXTRANJEROS-SKIP]` line per cycle while the step is off.
 
 **Servy logs** (the wrapper around the Node process) live at:
 
@@ -201,6 +202,121 @@ Nothing is logged per cycle while the summary is off or has nothing to do, excep
 ### Manual payment retries
 
 `node src/scripts/retry-month-payments.js --apply` reuses `uploadPayments`, the same path the cycle uses, so its results go into that day's payment ledger and show up in that day's summary. Run it outside a service cycle (check the "Operación en curso" card on `/schedule.html` first): two processes would write the same day file, and the last one to write wins.
+
+## Foreign supplier invoices (off by default)
+
+Since phase 26 the cycle can take the invoices and credit notes of foreign suppliers from the portal to the folder the importer reads (`DOWNLOADS_PATH`), so the AP team no longer has to capture them by hand. It ships **off**. This section covers how to rehearse it, choose the cutoff date, turn it on and read its log.
+
+### What it does
+
+When it is on, each cycle runs the step `downloadForeignDocs` for every tenant, between `downloadCFDI` and `checkPayments`. On `/schedule.html` it shows as «Descargar documentos extranjeros», the third of eight steps per tenant. For each tenant it:
+
+1. lists the foreign-supplier invoices (`FOREIGN`) in «Pendiente de pago» and the foreign credit notes (`FOREIGN_CREDIT_NOTE`), from day 1 of the previous month;
+2. skips every document created in the portal before the cutoff date (§ Choosing the cutoff date);
+3. skips the ones already in Sage, matched by vendor + folio;
+4. checks that the importer could register the rest (vendor key, folio and its length, total, currency, dates and the supplier's bank account), and leaves a notice for each one that fails a check (§ Log tags);
+5. writes each remaining document as `EXT_<portal id>.xml` in `DOWNLOADS_PATH`, where `ImportaFacturasFocaltec.exe` picks it up. The file is written under a temporary name and then renamed, so the importer never sees a half-written file.
+
+A document that was not written is tried again in every cycle, until its data is fixed or it is in Sage. A failure of the whole step (an error or a `[TIMEOUT]`) is logged and does not stop that tenant's payments and OCs. With the step off, the cycle runs the same seven steps as before.
+
+### Switches
+
+Two lines in `.env`, both optional:
+
+| Variable | Values | Default |
+|----------|--------|---------|
+| `FOREIGN_DOCS_ENABLED` | `true` or `false`. Any other value (`no`, `1`, `si`, …) stops startup with `[CONFIG ERROR]` naming the variable. | `false` (a missing line means off) |
+| `FOREIGN_DOCS_START_DATE` | The cutoff date, `YYYY-MM-DD`. Required while the switch is on: missing, or not a real date (`2026-02-30`), it stops startup with `[CONFIG ERROR]`. Not required while the switch is off. | none |
+
+### Choosing the cutoff date
+
+- It is the date the document was **created in the portal**, not the invoice date.
+- It counts from 00:00 Mexico City time on that day. A document created at 23:59 the day before is left out, even though in UTC it is already the cutoff day.
+- A document created before the cutoff is **never** written, even if it is still pending payment: the AP team keeps capturing those by hand.
+- Use the day the AP team stops capturing foreign invoices by hand, and rehearse it first (§ Rehearsal script) to see which documents that date lets through.
+
+### How to turn it on
+
+1. Run the rehearsal with the date you are going to use (§ Rehearsal script). It works with the switch off. Stop here if its columns block says that any column does not match.
+2. Edit `.env` in the install directory:
+   ```
+   FOREIGN_DOCS_ENABLED=true
+   FOREIGN_DOCS_START_DATE=YYYY-MM-DD
+   ```
+3. From the install directory, validate it before restarting:
+   ```powershell
+   node src/config.js
+   ```
+   It must not print `[CONFIG ERROR]`. If it does, fix the variable it names and run it again.
+4. Restart the service as described in § Service control (`.env` changes only take effect on restart), outside a running cycle: check the "Operación en curso" card on `/schedule.html` first.
+5. After the next cycle, open that day's `ForeignDocs.log` (`/logs.html` lists it as `ForeignDocs`) and look for one `[EXTRANJEROS]` line per tenant (§ Log tags).
+
+To turn it off, set `FOREIGN_DOCS_ENABLED=false` (or remove the line) and restart the same way.
+
+### Rehearsal script
+
+```powershell
+node src/scripts/foreign-docs-query.js --index=0
+node src/scripts/foreign-docs-query.js --index=0 --corte 2026-12-01
+```
+
+It runs the step for one tenant along the same path as the cycle (same checks, same Sage query, same XML), but writes the XML files to a rehearsal folder instead of `DOWNLOADS_PATH`:
+
+```
+<home>\ensayo-extranjeros\<YYYY-MM-DD_HHMM>\
+```
+
+`<home>` is the profile folder of the user who runs it (`%USERPROFILE%`), and the folder name is the Mexico City date and time of the run. Every run gets a new folder (`-2`, `-3`, … when two runs share a minute). Rehearsal folders are not cleaned up automatically: delete the old ones by hand.
+
+- `--index` is the tenant's position in `TENANT_ID` (`0` for the first one).
+- Without `--corte` it uses `FOREIGN_DOCS_START_DATE` from `.env`; `--corte YYYY-MM-DD` replaces it for that run only, and is validated the same way. With neither, it says so and does not run: it never makes up a date.
+- It is read-only: only GET requests to the portal and `SELECT` queries. It writes nothing to Sage, FESA, the portal or `DOWNLOADS_PATH`, and the step refuses `DOWNLOADS_PATH`, or any folder inside it, as a rehearsal folder. It works with the switch off.
+- Its lines in `ForeignDocs.log` end in `modo=ensayo`, so they cannot be mistaken for the cycle's.
+
+It prints:
+
+1. A table with one row per document: `tipo` (`I` invoice, `E` credit note), `folio`, `proveedor` (the Sage vendor key), `moneda`, `total`, `resultado` and `motivo`. `resultado` is `escrito` (it would be written; in the rehearsal it went to the rehearsal folder), `ya-en-sage`, `antes-del-corte`, `aviso` (not written; `motivo` says why, see § Log tags), `error-sql`, or `sin-procesar` (the step ran out of time before reaching it).
+2. The **columns block**: for each column that the "already in Sage" query relies on, the type and length it assumes (`esperado`), the real ones in the tenant's database (`real`), and whether they match (`coincide`). If any row says `false`, or the block could not be checked (`columnasError` in `[RESULT]`), **do not turn the step on**: call the developer, because that query has to be adjusted first.
+3. A final line with the counts and the rehearsal folder, followed by `[RESULT]` with the whole result.
+
+An invalid argument, a missing cutoff date or a failure exits with code 1; an unexpected failure also leaves a `[FATAL]` line in `ForeignDocsQuery.log`.
+
+### Log tags
+
+In that day's `ForeignDocs.log` (in the rehearsal, each line ends in `modo=ensayo`):
+
+| Tag | What it records |
+|-----|-----------------|
+| `[EXTRANJEROS]` | One line per tenant and cycle: `tenant`; the `facturas` and `notas` listed; how they ended, in `antes_del_corte`, `ya_en_sage`, `escritos`, `avisos`, `error_sql` and `sin_procesar`, which add up to `facturas + notas`; `sin_oc`, the written ones without a PO; `corte=completo`, or `corte=presupuesto` when the step stopped taking documents at 80 % of `STEP_TIMEOUT_MS` (the rest goes in the next cycle); and `ms`. It is `warn` when there are notices, SQL errors, documents without a PO or `corte=presupuesto`; otherwise `info`. |
+| `[EXTRANJEROS-AVISO]` | One line per document that needs attention: `tenant`, `tipo` (`I`/`E`), `folio`, `proveedor`, `id` (the portal id), `motivo` and, for some reasons, `detalle`. The same line comes back every cycle until the data is fixed. Reasons below. |
+| `[EXTRANJEROS-SKIP]` | `reason=enabled-false`: the step is off. One line per cycle. |
+| `[EXTRANJEROS-TMP]` | A temporary `.xml.tmp` file could not be deleted after a failed write. The importer ignores it (it is not `*.xml`); delete it by hand. |
+
+In that day's `ForResponse.log`, as for the other steps: `[START] Iniciando downloadForeignDocs para el índice <n>` and `[COMPLETE] …`; `[ERROR] downloadForeignDocs falló para el índice <n>: <message>` when the step fails; and `[TIMEOUT] step=downloadForeignDocs tenant=<id> …` when it runs out of `STEP_TIMEOUT_MS`. In both cases that tenant's payments and OCs still run.
+
+The reasons (`motivo`) of `[EXTRANJEROS-AVISO]`. Only `sin-oc` is written; the others are not, and are tried again every cycle:
+
+| `motivo` | Level | What it means | What to do |
+|----------|-------|---------------|------------|
+| `sin-oc` | warn | Written, with an empty `OrdenCompra`: the document has no PO in the portal. | Check it with the AP team; the importer handles the PO. |
+| `sin-proveedor` | warn | Neither the document nor its supplier carries the Sage vendor key. | Set the supplier's Sage vendor code in the portal. |
+| `proveedor-distinto` | warn | The document's vendor key differs from the supplier's in the portal (`detalle` is the supplier's). | Fix the supplier's vendor code in the portal. |
+| `sin-cuenta` | warn | The supplier has no bank account in the portal. | The supplier registers its bank account in the portal. |
+| `sin-folio` | warn | The document has no folio. | Fix it in the portal. |
+| `folio-largo` | warn | The folio is longer than Sage can store (`detalle="largo=<n> maximo=22"`). | The AP team captures it by hand. |
+| `total-invalido` | warn | The total is missing, negative or not a number. | Check the document in the portal. |
+| `moneda-invalida` | warn | The currency is not a three-letter code. | Check the document in the portal. |
+| `fecha-invalida` | warn | The creation date (`detalle="created_at"`) or the invoice date (`detalle="date"`) cannot be read. | Check the document in the portal; if it keeps happening, call the developer. |
+| `id-invalido` | warn | The portal id is not valid; it goes into the file name. | Call the developer. |
+| `sin-idbase` | warn | The tenant's RFC has no `IdBase` in FESA's parameters (`detalle="rfc=<RFC>"`). | Call the developer. |
+| `error-portal` | error | Reading the supplier from the portal failed. | Tried again next cycle; if it keeps happening, see § Many `[TIMEOUT]` entries in logs. |
+| `error-sql` | error | The "already in Sage" check or the `IdBase` lookup failed, and nothing is written without it. | Tried again next cycle; if it happens every cycle, call the developer. |
+| `error-escritura` | error | The XML could not be built or written. | Check the free space and the permissions of `DOWNLOADS_PATH`; tried again next cycle. |
+
+### Not covered yet
+
+- Payments of foreign invoices are not reported to the portal yet: that is phase 26.1. Until then `uploadPayments` sees them as invoices without a UUID (`missing-uuid`), like any other invoice without one.
+- The bank of foreign accounts in the supplier sync (`Providers_Downloader`) is also phase 26.1. This phase fixes it only inside the foreign XML.
 
 ## Service control
 
