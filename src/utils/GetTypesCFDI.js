@@ -28,7 +28,19 @@ const RETRY_BASE_MS = 1500;
 // inactividad del socket, no la duración de la petición (IN-03). getCfdisByProvider corre una vez
 // por cada factura pagada sin UUID dentro de uploadPayments, así que su presupuesto se limita
 // además al timeout de axios (D-33, providerListingBudgetMs).
+// El paso downloadForeignDocs (fase 26), con su propio stepTimeoutMs, hace otros dos listados con el
+// mismo presupuesto cada uno: getForeignCreditNotes + getForeignInvoices = 2 × (75 s + ~30 s) ≈ 210 s
+// < 300 s, y su lazo por documento deja de admitir documentos al 80 % del paso (D-32 de la fase 26).
 const LISTING_BUDGET_FRACTION = 0.25;
+// createdFrom en la consulta del portal (D-33 de la fase 26). El swagger lo documenta, pero solo se
+// usa si el sandbox demuestra que filtra por la fecha de creación: que devuelva exactamente lo creado
+// desde cada día probado y que haya al menos un documento discriminante, con su fecha y su creación
+// en días distintos, para descartar que filtre por la fecha del comprobante. La verificación del
+// 2026-12-08 (26-01-SUMMARY.md) devolvió exactamente lo creado en los 3 días probados, pero con 0
+// documentos discriminantes (CREATEDFROM=no-usar, DISCRIMINANTES=0), así que no viaja. Si una
+// verificación futura da otro resultado, se cambia esta línea (un renglón, como D-28 de la fase 24).
+// Con o sin él, el corte por created_at del controlador es la garantía (D-04 de la fase 26).
+const USAR_CREATED_FROM = false;
 // Filtro "ya está en Sage" en bloque (fase 24): IN de hasta 200 UUID por consulta.
 const SQL_BLOCK_SIZE = 200;
 // Listas blancas antes de SQL (D-14, REQ-24-09): sólo estos caracteres llegan como literales, así
@@ -315,6 +327,79 @@ async function getTypeE(index) {
     }
 }
 
+/**
+ * Facturas de proveedores extranjeros (documentTypes FOREIGN) en «Pendiente de pago», desde el día 1
+ * del mes anterior, con las reglas de fecha y de paginación de getTypeI (REQ-26-03, D-03 de la fase
+ * 26). No traen UUID: fetchCfdiPages las deduplica por el id del portal. No pasan por filterNotInSage
+ * (que las marcaría inválidas a todas) ni consultan Sage: la revisión «ya está en Sage» de estos
+ * documentos la hace el controlador, por folio (26-05).
+ *
+ * Nunca lanza: ante un error lo registra y devuelve []. Un listado cortado (página fallida o
+ * presupuesto agotado) devuelve lo recibido, y el corte queda en la línea [PAGINACION].
+ *
+ * @param {number} index - Índice del tenant.
+ * @param {Object} [opts]
+ * @param {string|null} [opts.createdFrom] - Fecha de corte efectiva 'AAAA-MM-DD', o null. Solo viaja al
+ *   portal si USAR_CREATED_FROM está encendida (D-33 de la fase 26).
+ * @returns {Promise<Array>} - Los items del portal, en su orden y sin modificar.
+ */
+async function getForeignInvoices(index, opts = {}) {
+    logGenerator(LOG_FILE, 'info', `[START] Iniciando listado de facturas extranjeras (FOREIGN) PENDING_TO_PAY para index=${index}`);
+
+    try {
+        const page = await fetchCfdiPages(
+            index,
+            {
+                documentTypes: 'FOREIGN',
+                stage: 'PENDING_TO_PAY',
+                from: `${getOneMonthAgoString()}-01`,
+                createdFrom: createdFromFiltro(opts),
+                hideValidations: true
+            },
+            { consulta: 'getForeignInvoices', maxPages: CYCLE_MAX_PAGES, budgetMs: listingBudgetMs() }
+        );
+
+        return page.items;
+    } catch (error) {
+        logGenerator(LOG_FILE, 'error', `Error al obtener las facturas extranjeras (FOREIGN) para index=${index}: ${error?.message ?? error}`);
+        return [];
+    }
+}
+
+/**
+ * Notas de crédito de proveedores extranjeros (documentTypes FOREIGN_CREDIT_NOTE), desde el día 1 del
+ * mes anterior y sin etapa, con las reglas de fecha y de paginación de getTypeE (REQ-26-04, D-03 de la
+ * fase 26). Igual que getForeignInvoices: deduplica por id, no pasa por filterNotInSage, no consulta
+ * Sage, nunca lanza y un listado cortado devuelve lo recibido.
+ *
+ * @param {number} index - Índice del tenant.
+ * @param {Object} [opts]
+ * @param {string|null} [opts.createdFrom] - Fecha de corte efectiva 'AAAA-MM-DD', o null. Solo viaja al
+ *   portal si USAR_CREATED_FROM está encendida (D-33 de la fase 26).
+ * @returns {Promise<Array>} - Los items del portal, en su orden y sin modificar.
+ */
+async function getForeignCreditNotes(index, opts = {}) {
+    logGenerator(LOG_FILE, 'info', `[START] Iniciando listado de notas de crédito extranjeras (FOREIGN_CREDIT_NOTE) para index=${index}`);
+
+    try {
+        const page = await fetchCfdiPages(
+            index,
+            {
+                documentTypes: 'FOREIGN_CREDIT_NOTE',
+                from: `${getOneMonthAgoString()}-01`,
+                createdFrom: createdFromFiltro(opts),
+                hideValidations: true
+            },
+            { consulta: 'getForeignCreditNotes', maxPages: CYCLE_MAX_PAGES, budgetMs: listingBudgetMs() }
+        );
+
+        return page.items;
+    } catch (error) {
+        logGenerator(LOG_FILE, 'error', `Error al obtener las notas de crédito extranjeras (FOREIGN_CREDIT_NOTE) para index=${index}: ${error?.message ?? error}`);
+        return [];
+    }
+}
+
 
 /**
  * Obtiene CFDIs PENDING_TO_PAY de tipo INVOICE filtrados por provider_id.
@@ -378,6 +463,17 @@ function listingBudgetMs() {
 function providerListingBudgetMs() {
     const http = Number(config.portal.httpTimeoutMs);
     return Number.isFinite(http) && http > 0 ? Math.min(listingBudgetMs(), http) : listingBudgetMs();
+}
+
+/**
+ * createdFrom que viaja al portal en los listados extranjeros (D-33 de la fase 26): opts.createdFrom
+ * solo si USAR_CREATED_FROM está encendida y el valor es un texto con la forma exacta AAAA-MM-DD; en
+ * cualquier otro caso null, y fetchCfdiPages no agrega el filtro (T-26-22).
+ */
+function createdFromFiltro(opts) {
+    if (!USAR_CREATED_FROM) return null;
+    const valor = opts ? opts.createdFrom : null;
+    return typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor : null;
 }
 
 /** `total` del portal como número >= 0, o null si no viene o no es un número válido. */
@@ -504,7 +600,10 @@ async function requestCfdiPage(index, url, ctx) {
  * Deduplica por UUID normalizado (o por id del portal) conservando la primera aparición (D-07).
  *
  * @param {number} index - Índice del tenant.
- * @param {Object} query - { cfdiType, stage, from, to, providerId, hideValidations }
+ * @param {Object} query - { documentTypes, cfdiType, stage, from, to, providerId, createdFrom, hideValidations }.
+ *   documentTypes vale 'CFDI' por omisión (si falta, es null o es ''), así que las consultas nacionales,
+ *   que no lo mandan, piden lo mismo que antes (REQ-26-05). createdFrom va al final de los filtros para
+ *   no mover esas URLs (D-33 de la fase 26).
  * @param {Object} opts - { consulta, maxPages, budgetMs, pageSize }; budgetMs null = sin presupuesto.
  * @returns {Promise<Object>} - { items, total, pages, ms, slowestPageMs, stopReason, failedOffset, raw, error }
  */
@@ -513,6 +612,9 @@ async function fetchCfdiPages(index, query, opts) {
     const maxPages = opts.maxPages || CYCLE_MAX_PAGES;
     const start = Date.now();
     const deadline = opts.budgetMs == null ? null : start + opts.budgetMs;
+    const documentTypes = (query.documentTypes === null || query.documentTypes === undefined || query.documentTypes === '')
+        ? 'CFDI'
+        : query.documentTypes;
 
     let filtrosUrl = '';
     const filtros = [
@@ -520,7 +622,8 @@ async function fetchCfdiPages(index, query, opts) {
         ['stage', query.stage],
         ['from', query.from],
         ['to', query.to],
-        ['providerId', query.providerId]
+        ['providerId', query.providerId],
+        ['createdFrom', query.createdFrom]
     ];
     for (const [nombre, valor] of filtros) {
         if (valor !== null && valor !== undefined && valor !== '') {
@@ -550,7 +653,7 @@ async function fetchCfdiPages(index, query, opts) {
         }
 
         const pageUrl = urlBase(index) +
-            `?documentTypes=CFDI&offset=${encodeURIComponent(offset)}&pageSize=${encodeURIComponent(pageSize)}` +
+            `?documentTypes=${encodeURIComponent(documentTypes)}&offset=${encodeURIComponent(offset)}&pageSize=${encodeURIComponent(pageSize)}` +
             filtrosUrl;
         const pageStart = Date.now();
         const res = await requestCfdiPage(index, pageUrl, { consulta: opts.consulta, offset, deadline });
@@ -843,5 +946,7 @@ module.exports = {
     getTypeIToSend,
     getTypeE,
     getCfdisByProvider,
-    getPendingToPayInvoices
+    getPendingToPayInvoices,
+    getForeignInvoices,
+    getForeignCreditNotes
 }

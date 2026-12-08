@@ -590,7 +590,7 @@ describe('GetTypesCFDI — filtro en bloque y getTypeI/getTypeE paginadas (fase 
         const fns = funciones(src);
 
         expect(Object.keys(fns).filter(n => fns[n].includes('pageSize=0')).sort()).toEqual(['getTypeIToSend', 'getTypeP']);
-        for (const n of ['getTypeI', 'getTypeE', 'getCfdisByProvider', 'getPendingToPayInvoices']) {
+        for (const n of ['getTypeI', 'getTypeE', 'getCfdisByProvider', 'getPendingToPayInvoices', 'getForeignInvoices', 'getForeignCreditNotes']) {
             expect(fns[n]).toContain('fetchCfdiPages(');
             expect(fns[n]).not.toContain('while (');
             expect(fns[n]).not.toContain('offset +=');

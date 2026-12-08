@@ -12,7 +12,9 @@
  * Prueba negativa (D-25), corriendo esta suite contra el GetTypesCFDI.js de origin/master:
  *   DEBEN FALLAR P-02 a P-18 y P-23 a P-31 (paginación, providerId, reintento, presupuesto,
  *   registro, respuestas sin items y tope de getCfdisByProvider).
- *   DEBEN PASAR P-01, P-19, P-20, P-21 y P-22: anclas del contrato de hoy (REQ-24-03).
+ *   DEBEN PASAR P-19, P-20, P-21 y P-22: anclas del contrato de hoy (REQ-24-03). P-01 fue ancla hasta
+ *   la fase 26: desde 26-03 FALLA contra origin/master, porque le faltan las dos exportaciones nuevas
+ *   (getForeignInvoices y getForeignCreditNotes), y deja de ser ancla.
  * Contra el GetTypesCFDI.js previo a las correcciones de la revisión (5e57893) fallan sólo P-15 y
  * P-29 a P-31 (WR-01, D-32), y P-26 y P-28 (WR-02, D-33); P-27 pasa: es el ancla de que el tope no
  * mata los reintentos rápidos.
@@ -104,9 +106,11 @@ describe('GetTypesCFDI — paginación (fase 24, 24-01)', () => {
         config.portal.httpTimeoutMs = 30000;
     });
 
-    test('P-01 la API exportada no cambia (REQ-24-15, D-01)', () => {
+    test('P-01 la API exportada: las seis de la fase 24 más los dos listados extranjeros de la fase 26 (REQ-24-15, D-01, D-35 de la fase 26)', () => {
         expect(Object.keys(GetTypesCFDI).sort()).toEqual([
             'getCfdisByProvider',
+            'getForeignCreditNotes',
+            'getForeignInvoices',
             'getPendingToPayInvoices',
             'getTypeE',
             'getTypeI',
