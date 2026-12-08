@@ -11,12 +11,14 @@
  *   sirve para la prueba negativa y para la paridad.
  *
  * Lo comparten tests/utils/GetTypesCFDI.paginacion.test.js (24-01) y
- * tests/utils/GetTypesCFDI.filtro.test.js (24-02). No termina en .test.js, así que jest no
- * lo corre como suite. El objeto `jest` lo inyecta el entorno de jest a cada módulo: aquí
- * sólo se usa dentro de funciones, de modo que el archivo también carga con node.
+ * tests/utils/GetTypesCFDI.filtro.test.js (24-02). Desde la fase 26 (26-03) también lo usa
+ * tests/utils/GetTypesCFDI.extranjeros.test.js: createPortal separa la lista por documentTypes con
+ * byDocumentType y PAGINACION_LINE admite getForeignInvoices y getForeignCreditNotes. No termina
+ * en .test.js, así que jest no lo corre como suite. El objeto `jest` lo inyecta el entorno de jest
+ * a cada módulo: aquí sólo se usa dentro de funciones, de modo que el archivo también carga con node.
  */
 
-const PAGINACION_LINE = /^\[PAGINACION\] consulta=(getTypeI|getTypeE|getCfdisByProvider|getPendingToPayInvoices|getTypeP) tenant=\S+ total=(\d+|desconocido) recibidas=\d+ paginas=\d+ ms=\d+ pagina_mas_lenta_ms=\d+ corte=(completo|pagina-vacia|sin-avance|presupuesto|tope-paginas|pagina-fallida|sin-paginar)( offset_fallido=\d+)?( proveedor=.+)?$/;
+const PAGINACION_LINE = /^\[PAGINACION\] consulta=(getTypeI|getTypeE|getCfdisByProvider|getPendingToPayInvoices|getTypeP|getForeignInvoices|getForeignCreditNotes) tenant=\S+ total=(\d+|desconocido) recibidas=\d+ paginas=\d+ ms=\d+ pagina_mas_lenta_ms=\d+ corte=(completo|pagina-vacia|sin-avance|presupuesto|tope-paginas|pagina-fallida|sin-paginar)( offset_fallido=\d+)?( proveedor=.+)?$/;
 const FILTRO_RESUMEN_LINE = /^\[FILTRO-SAGE\] consulta=(getTypeI|getTypeE) tenant=\S+ recibidas=\d+ ya_en_sage=\d+ sin_rfc=\d+ invalidas=\d+ error_sql=\d+ a_descargar=\d+ ms=\d+$/;
 const FILTRO_FACTURA_LINE = /^\[FILTRO-SAGE\] consulta=(getTypeI|getTypeE) UUID=.+ id=.+ resultado=(a-descargar|sin-rfc|invalida|error-sql)( detalle=.*)?$/;
 
@@ -82,6 +84,8 @@ function netError(code) {
  *
  * scenario:
  *   items            lista completa del portal (en su orden: más nuevas primero)
+ *   byDocumentType   { [documentTypes]: items } (fase 26): la lista base sale del documentTypes de la URL
+ *                    y un tipo sin llave responde vacío; sin esta llave se usa items, como antes
  *   total            número reportado; 'omit' => la respuesta no trae total; por defecto, el largo de la lista
  *   pageCap          tope real de página (200)
  *   pages            { [offset]: items } para páginas fijas
@@ -140,7 +144,11 @@ function createPortal(scenario = {}) {
                 return { data: scenario.bodies[offset] };
             }
 
-            let lista = scenario.items || [];
+            let lista = scenario.byDocumentType
+                ? (Object.prototype.hasOwnProperty.call(scenario.byDocumentType, params.documentTypes)
+                    ? scenario.byDocumentType[params.documentTypes]
+                    : [])
+                : (scenario.items || []);
             if (params.providerId !== undefined && scenario.honorProviderId !== false) {
                 lista = lista.filter(item => item.metadata && item.metadata.provider_id === params.providerId);
             }
