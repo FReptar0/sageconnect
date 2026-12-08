@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.4
 milestone_name: Retry policies
 status: executing
-stopped_at: Completed 26-04-PLAN.md
-last_updated: "2026-12-08T16:45:05.725Z"
+stopped_at: Completed 26-05-PLAN.md
+last_updated: "2026-12-08T17:21:44.475Z"
 last_activity: 2026-12-08
 progress:
   total_phases: 10
   completed_phases: 8
   total_plans: 59
-  completed_plans: 54
-  percent: 92
+  completed_plans: 55
+  percent: 93
 ---
 
 # Project State
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-04-29 after v2.3 milestone)
 ## Current Position
 
 Phase: 26 (Facturas de proveedores extranjeros: descarga y XML) — EXECUTING
-Plan: 5 of 10
+Plan: 6 of 10
 Status: Ready to execute
 
 **2026-11-04 — Fase 20.7 ejecutada, revisada y verificada.**
@@ -277,6 +277,9 @@ Decisions recorded during v2.4 execution (milestone-level history lives in `.pla
 - [Phase 26]: 26-04: ForeignXmlBuilder es un módulo puro (solo xml2js; sin config, disco, red ni reloj). buildForeignXml({ tipo, documento, proveedor, empresa }) lanza Error con code total-invalido, moneda-invalida, fecha-invalida o sin-cuenta, en ese orden; un tipo distinto de I/E lanza TypeError sin code. CAMPOS_FIJOS va congelada en profundidad y TIPO_CAMBIO = '1' en su propio renglón (D-10, lo integra 26-08).
 - [Phase 26]: 26-04: la fecha sale en America/Mexico_City con un Intl.DateTimeFormat congelado y ciclo h23, probada en hijos con TZ=UTC y TZ=Asia/Tokyo. Las fechas con zona también se validan por partes, porque V8 convierte el 30 de febrero en 2 de marzo y acepta la hora 24; mexicoDayOf acepta created_at como número o texto de dígitos.
 - [Phase 26]: 26-04: xmlText quita controles, U+FFFE/U+FFFF y los sustitutos sueltos (xml2js lanza ante ellos); formatAmount da null desde 1e21 (toFixed exponencial). La addenda copia nombres y orden de la nacional; banco bank_name || bank; contacto y domicilio de la primera entrada con value; la OC cae a Orden_de_compra también con OC.value.raw vacío y lee catalog_item (M-4), con paridad probada contra downloadCFDI en P-1 a P-5.
+- [Phase 26]: 26-05: downloadForeignDocs(index) revisa cada documento en serie: corte por created_at en hora de México, id/folio/total/moneda/fecha, «ya en Sage» por proveedor + folio con parámetros VarChar contra la base de la empresa ANTES del GET del proveedor (D-32), clave y cuenta del proveedor, IdBase una vez por llamada, y escritura EXT_<id>.xml.tmp + rename. Solo lanza por configuración; todo lo demás queda en avisos [EXTRANJEROS-AVISO] y en la línea [EXTRANJEROS], cuyos contadores parten el lote.
+- [Phase 26]: 26-05: la consulta de existencia es PROVISIONAL (D-08): IDVEND + IDINVC en APIBH con ERRENTRY = 0 y VDCODE + INVNUMBER / CRNNUMBER en POINVH1 / POCRNH1, en la constante EXISTENCIA con paramTipos VarChar y columnas char(12)/char(22) supuestas; FOLIO_MAX_LENGTH = 22. La sustituye la de Hortensia en 26-08, y C-20c fija la coherencia entre las piezas.
+- [Phase 26]: 26-05: proveedor-distinto también cuando el proveedor del portal no trae external_id y el documento sí trae clave (falla cerrado: la addenda saldría con external_id vacío). Un error del builder sin code conocido es error-escritura, y un borrado del .tmp que falla con algo distinto de ENOENT deja [EXTRANJEROS-TMP] en warn.
 
 ## Phase 20.1 — 2026-07-22 Santiago session + RETRY-C7 amendment
 
@@ -320,6 +323,7 @@ Items acknowledged and deferred at milestone close on 2026-04-29:
 | Phase 26 P02 | 45min | 3 tasks | 5 files |
 | Phase 26 P03 | 12min | 2 tasks | 5 files |
 | Phase 26 P04 | 18min | 3 tasks | 4 files |
+| Phase 26 P05 | 25min | 2 tasks | 4 files |
 
 ## Blockers/Concerns
 
@@ -333,7 +337,7 @@ Items acknowledged and deferred at milestone close on 2026-04-29:
 
 ## Session Continuity
 
-Last session: 2026-12-08T16:45:05.718Z
+Last session: 2026-12-08T17:21:44.469Z
 Session result: `/gsd-phase --insert 20` — **fase 20.7 insertada tras la 20.6** (resumen diario de reintentos sin éxito) en la rama `feat/resumen-diario`, desde `b0b40e7`. Solo cambian `.planning/ROADMAP.md`, `.planning/STATE.md` y la carpeta de la fase; cero cambios a `src/**` y `tests/**`. Línea base de pruebas medida antes de tocar nada: 7 en rojo / 1 saltado / 820 en verde / 828, mismo conjunto en rojo por nombre que en la 20.6.
 
 Previous session result: `/gsd-execute-phase 20.6 --gaps-only` — **plan 20.6-07 ejecutado y completo (WR-01). Ultimo de los tres planes del cierre de huecos; corrio en SECUENCIA sobre el arbol principal.** Tres commits atomicos en `feat/reintentos`, cada uno tocando **exactamente un** archivo: `2dfeb99` (fix — la llave del `module.exports` de `src/utils/EomNotification.js`), `084e652` (fix — el `require` de L18 y el cuerpo de L478 de `src/background.js`, `git diff --numstat` = `2 2`) y `03a254d` (test — 94 lineas anadidas y **0 borradas** en `tests/integration/eom-dispatch.test.js`), mas el commit de docs con el SUMMARY. **Gate de suite completa: 6 suites en rojo / 44 en verde / 50 totales; 7 en rojo / 1 saltado / 749 en verde / 757 totales.** Baseline propia medida ANTES del primer edit (747/755) y conjunto en rojo comparado con un `diff` de nombres ordenados: **vacio, cero fallas nuevas**. **La aprobacion de archivo critico se CITO en vez de volver a pedirla** (`aprobar-ambos-06-07`), y los cinco puntos del hook se declararon igual para este diff con los cuatro primeros verificados con evidencia. El hook **bloqueo** en el intento con `Edit`, que es parte del procedimiento —confirma que esta vivo en la sesion—, y el bypass se uso **acotado al comando individual**: comprobado muerto en el shell siguiente y ausente de todo `src/` y `tests/`. **Tres verificaciones POR MUTACION, con restauracion comprobada por SHA-256 y `git diff --quiet` en las tres:** desenvolver `deliveryError` pone rojo al caso del escapado y **solo** a el; envolver el centinela pone rojo al de la asimetria y **solo** a el; envolver el asunto —la que el plan prescribia— **no pone nada rojo y no puede**, porque sobre las entradas reales el escapador es la identidad. **Dos desviaciones, ninguna arquitectonica:** la novena ocurrencia del defecto de conteo de la fase (la primera en una mutacion y no en un `grep`) y la decision de NO escribir el comentario que el plan pedia, por respetar el alcance que la aprobacion acoto por escrito.
@@ -351,7 +355,7 @@ Previous session result: `/gsd-execute-phase 20.3` — **plan 20.3-03 executed a
 Earlier session result: `/gsd-execute-phase 20.3` — **plan 20.3-02 executed and complete.** Two atomic commits on `feat/reintentos`: `47333ad` (feat — the one-line `ef.errorCount AS errorCount,` projection plus three lines of Spanish comment in `src/controller/PortalOC_Creator.js`) and `3f3e6d8` (test — 22 added lines in `tests/controller/PortalOC_Creator.cron-where.test.js`), plus `532a551` (docs — the SUMMARY). Exactly the two files named in `files_modified`, **26 insertions and 0 deletions total**; no untouchable moved (`git diff -U0 … | grep -c 'NOT EXISTS\|buildScopeWhere\|buildErrorStatsApply\|computeRetryEligibility\|ORDER BY'` = 0). Full-suite gate held **identical** to the post-20.3-01 baseline — 6 failed suites / 35 passed / 41 total, 7 failed / 1 skipped / 514 passed / 522 total, failing set verified by name — which is the correct outcome for a plan that adds assertions rather than tests. `tests/schema-guard.test.js` 5/5; `tests/controller tests/scripts tests/utils` 11 suites / 97 tests all green; the cron-where suite 4/4 with the same four test names, which is SPEC RETRY-D3's own acceptance sentence. The H-4 negative control was executed and reverted (never committed). Zero Rule 1-3 auto-fixes; two defective plan acceptance criteria and one plan self-contradiction were resolved by intent and documented in the SUMMARY. **No runtime behaviour changed** — the projection is a constant that adds no join, predicate or row, and nothing reads the new column beyond the existing `attempts=` log field until plan 20.3-03 lands.
 Earlier session result: `/gsd-execute-phase 20.3` — **plan 20.3-01 executed and complete.** Two atomic commits on `feat/reintentos`: `c9773a4` (feat — `src/utils/GetPurchaseOrders.js`, 146 lines) and `5c1dc9b` (test — `tests/utils/GetPurchaseOrders.test.js`, 258 lines, 22 green cases), plus `ecbcc89` (docs — the SUMMARY). Exactly two files created, zero existing files modified: nothing in `src/controller/`, `SQLServerConnection.js`, `RetryPolicy.js`, `GetProviders.js`, `src/scripts/` or `jest.config.js` was touched. Full-suite gate held at the CLAUDE.md §6 baseline — 6 failed suites / 7 failed tests of 522, same failing set verified by name, with one NEW green suite (35 passed vs 34) and +22 tests. Three Rule 2/3 auto-fixes, all inside the two authorised files, all documented in the SUMMARY. Nothing consumes the helper yet — this plan changes no runtime behaviour; the first tick that issues portal GETs will be the one that deploys plan 20.3-03.
 Earlier session result: `/gsd-complete-milestone v2.3` workflow completed. Pre-close audit found 2 unrelated payment-upload todos → user chose **Acknowledge & defer** (recorded under Deferred Items). Archive files created: `.planning/milestones/v2.3-ROADMAP.md` (full phase details + 17 key decisions + accomplishments + boundary lifting summary) and `.planning/milestones/v2.3-REQUIREMENTS.md` (14/14 REQs marked complete with traceability). MILESTONES.md entry added with stats (3 phases, 10 plans, 89 commits, 6 days, 14 REQs, 17/17 threats). ROADMAP.md reorganized with milestone groupings (collapsible `<details>` sections per milestone). PROJECT.md evolved: 9 v2.3 requirements moved to Validated, "Current Milestone" section replaced with "Recently Shipped" outcome summary, 17 new Key Decisions appended, footer updated. RETROSPECTIVE.md appended with v2.3 milestone section (what worked, what was inefficient, patterns established, key lessons), Cross-Milestone Trends tables updated, Top Lessons extended (3 → 7). STATE.md cleared and reset (decisions log moved to PROJECT.md). Safety commit `9651348 chore: archive v2.3 milestone files`. REQUIREMENTS.md removed via `git rm` (history preserved, fresh for next milestone). Git tag v2.3 created. Branching strategy "none" per init — no branch operations.
-Stopped at: Completed 26-04-PLAN.md
+Stopped at: Completed 26-05-PLAN.md
 Resume next: `/gsd-execute-phase 20.7` en una sesión abierta en el worktree de `feat/resumen-diario` con `SAGECONNECT_HOOKS_BYPASS=1` (el guard de fase no reconoce `20.7-SPEC.md`). Los planes 01 y 09 paran en el punto de control de archivo crítico. Lo que seguía abierto de la 20.6: `/gsd-verify-work 20.6`. Los tres huecos que la verificacion abrio estan cerrados y sus tres SUMMARY estan en disco. **Lo que ese comando necesita y ya esta escrito:** el `20.6-VERIFICATION.md` con sus `gaps[]`, y los tres SUMMARY con sus tablas de mutacion. **Lo que queda ABIERTO del `20.6-REVIEW.md`, con la decision visible:** **WR-02** es el candidato mas fuerte —la fase quito el `try/catch` que envolvia el envio en los dos despachadores apoyandose en un contrato de «nunca lanza» que `logGenerator` puede violar; es un cambio de comportamiento en un archivo critico y merece su propio SPEC y su propia autorizacion—, y detras van **WR-03** (normalizar el error multilinea en las dos lineas de bitacora, con la normalizacion ya copiable de `PortalOC_Creator.js:825`), **WR-05**, **WR-06** e **IN-01 a IN-06**. **Higiene para el retro:** el encabezado de `tests/integration/payment-report-dispatch.test.js` (L7-8) sigue afirmando que el diff de `eom-dispatch.test.js` «debe quedar vacio»; era una restriccion de la fase 20.5 y los planes 20.6-08 y 20.6-07 han anadido casos ahi con autorizacion explicita. Y el retro tiene que recoger las **nueve** ocurrencias del defecto de conteo/prediccion de la fase.
 
 Earlier resume note (ya ejecutada): `/gsd-plan-phase 20.6`. La fase 20.5 está COMPLETA (sus cinco planes en tierra) y pendiente de `/gsd-verify-work 20.5`. **Lo que le deja esta ola:** `shouldDispatchPaymentReport`, `paymentPeriodOf` y `buildEomEmailHtml(rows, 'pos', 'po-alert')` ya existen, exportados y probados; el plan 05 sólo tiene que **cablearlos** — armar la ruta del centinela como `logs/payment-report-{YYYY-MM}-{periodo}.sent` con `paymentPeriodOf(now)`, escribirla con el `writeSentinelAtomically` que ya existe (no añadir un segundo mecanismo de centinela) e inyectar `config.notifications.paymentReport` tal como `dispatchEomIfDue` inyecta `config.eom`. **Regla que hereda:** la variante `po-alert` es INERTE fuera de la rama `pos`; si alguna vez hace falta una del lado de pagos, tendrá que ramificar también por `category`. **Punto de comparación para medir el baseline:** 678/686 con 6 suites en rojo, tomado con la ola 2 completa y el árbol limpio.
