@@ -2,6 +2,7 @@ const { spawn, exec } = require('child_process');
 const { checkPayments } = require('./controller/SagePaymentController');
 const { uploadPayments } = require('./controller/PortalPaymentController');
 const { downloadCFDI } = require('./controller/CFDI_Downloader');
+const { downloadForeignDocs } = require('./controller/ForeignDocs_Downloader');
 const { createPurchaseOrders } = require('./controller/PortalOC_Creator');
 const { closePurchaseOrders } = require('./controller/PortalOC_Closer');
 const { processOrderChanges } = require('./controller/PortalOC_LifecycleManager');
@@ -105,6 +106,14 @@ async function forResponse(options = {}) {
         }
     }
 
+    // Fase 26 (D-05): el paso de documentos extranjeros se decide una vez por ejecución. La llave se
+    // lee con encadenamiento opcional: si falta, cuenta como apagada. Apagado deja una sola línea por
+    // ejecución, como [EOM-SKIP], y el ciclo nacional no cambia ni en pasos ni en tiempo.
+    const foreignDocsEnabled = config.foreignDocs?.enabled === true;
+    if (!foreignDocsEnabled) {
+        logGenerator('ForeignDocs', 'info', '[EXTRANJEROS-SKIP] reason=enabled-false');
+    }
+
     const tenantIds = config.portal.tenants.map(t => t.id);
     for (let i = 0; i < tenantIds.length; i++) {
         try {
@@ -184,6 +193,42 @@ async function forResponse(options = {}) {
                 }
             }
             await new Promise(resolve => setTimeout(resolve, delay));
+
+            if (foreignDocsEnabled) {
+                const __step = 'downloadForeignDocs';
+                let __stepError = null;
+                try {
+                    if (emitter && operationId) {
+                        emitter.startStep('background-cycle', __step, tenantIds[i]);
+                        emitter.emitProgress(operationId, {
+                            type: 'progress',
+                            operation: 'background-cycle',
+                            tenant: tenantIds[i],
+                            step: __step,
+                            message: `Iniciando downloadForeignDocs para tenant ${i}`,
+                            timestamp: new Date().toISOString(),
+                        });
+                    }
+                    logGenerator(logFileName, 'info', `[START] Iniciando downloadForeignDocs para el índice ${i}`);
+                    await withStepTimeout(downloadForeignDocs(i), config.schedule.stepTimeoutMs, `step=${__step} tenant=${tenantIds[i]}`);
+                    logGenerator(logFileName, 'info', `[COMPLETE] downloadForeignDocs completado para el índice ${i}`);
+                } catch (stepErr) {
+                    __stepError = stepErr.message || String(stepErr);
+                    if (/Step timeout/.test(__stepError)) {
+                        logGenerator(logFileName, 'error',
+                            `[TIMEOUT] step=${__step} tenant=${tenantIds[i]} url=n/a ` +
+                            `durationMs=${config.schedule.stepTimeoutMs} err=${__stepError}`);
+                    }
+                    // A propósito NO relanza (REQ-26-02): su falla no se salta checkPayments ni los siguientes, a diferencia de los otros siete.
+                    logGenerator(logFileName, 'error', `[ERROR] downloadForeignDocs falló para el índice ${i}: ${__stepError}`);
+                } finally {
+                    if (emitter && operationId) {
+                        emitter.endStep('background-cycle', __step, tenantIds[i], { error: __stepError });
+                    }
+                }
+                // Misma espera entre pasos que los otros siete (D-31), acotada y con await; va dentro del if para que, apagado, el ciclo dure lo mismo.
+                await new Promise(resolve => setTimeout(resolve, delay));
+            }
 
             {
                 const __step = 'checkPayments';
