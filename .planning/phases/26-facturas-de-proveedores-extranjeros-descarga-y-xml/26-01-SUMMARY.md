@@ -211,7 +211,9 @@ El plan pedía intercambiar `'OrdenCompra'` y `'AFE'` en el objeto `'$'` de `cfd
 3. **Tarea 3: fixtures anonimizados y revisión automática**: `3d9b8b8` (test, exactamente los diez archivos)
 4. **Tarea 4: congelado de la addenda nacional**: `686052d` (test, los tres archivos)
 
-Ninguno de los tres lleva `Co-Authored-By` ni trailer de Notion, y los tres pasaron, antes del commit, la revisión de HANDOFF §1, la de los términos de §2 y la de `/Users/`. `git log --format=%B -3` también pasa las dos.
+Ninguno de los tres lleva `Co-Authored-By` ni trailer de Notion, y los tres pasaron, antes del commit, la revisión de HANDOFF §1, la de los términos de §2 y la de rutas absolutas de la máquina. `git log --format=%B -3` también pasa las dos.
+
+**Nota sobre el commit de este SUMMARY (`6c01282`):** en él, la revisión de términos de §2 y rutas absolutas contó 1 renglón. Era el texto literal de la ruta raíz de usuarios de macOS, escrito en esta misma frase para nombrar la revisión. No era una ruta de la máquina ni traía ningún nombre, y la revisión de HANDOFF §1 dio `OK`. El ayudante de redacción solo mostraba el conteo y no detuvo el commit. El texto se corrigió en el commit siguiente, sin reescribir el historial, y desde entonces el ayudante sale con error si algún conteo no es 0.
 
 ## Archivos creados
 
