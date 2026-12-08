@@ -260,10 +260,34 @@ describe('PortalOC_Creator — guardas estructurales de la sonda de existencia (
         // Esta fase resuelve la inyección aguas arriba (la forma de 24 hexadecimales validada dentro
         // de la propia sonda), justamente para no tener que tocar esta utilería compartida.
         expect(SQLCONN_SRC).toMatch(/async function runQuery\(query, database = config\.database\.database\)/);
-        // La ausencia de enlace de parámetros es la PREMISA de la guarda de valor de RETRY-D8. Si algún
-        // día aparece, la guarda de forma deja de ser la única defensa y este comentario deja de ser
-        // cierto — que es exactamente cuando conviene que esta aserción falle y obligue a releerlo.
-        expect(SQLCONN_SRC).not.toMatch(/request\.input\(/);
+        // La ausencia de enlace de parámetros EN runQuery es la PREMISA de la guarda de valor de
+        // RETRY-D8: la escritura de reconciliación arma su INSERT como texto y lo manda por runQuery.
+        // Si algún día runQuery enlaza parámetros, la guarda de forma deja de ser la única defensa y
+        // este comentario deja de ser cierto — que es exactamente cuando conviene que esta aserción
+        // falle y obligue a releerlo.
+        //
+        // Fase 26: la aserción mira el CUERPO de runQuery y ya no el archivo entero. El archivo tiene
+        // ahora también runParamQuery, la vía con parámetros para el código nuevo, que sí los enlaza
+        // y que RETRY-D8 no usa. Migrar el SQL armado con template literals a runParamQuery, ese
+        // INSERT incluido, es una idea diferida de la fase 26 con fase propia (26-CONTEXT.md,
+        // «Deferred Ideas»), así que la premisa sigue en pie. La decisión de acotar la guarda está
+        // registrada en 26-02-SUMMARY.md.
+        //
+        // La rebanada va de la firma a la primera llave de cierre en la columna 0, que es como cierra
+        // toda función de nivel superior del repo. Antes de afirmar ausencias se prueba que no es
+        // vacua, como la guarda de PortalOC_Creator.po-alert.test.js (20.5-04): tiene que contener
+        // el envío del SQL.
+        const runQueryAt = SQLCONN_SRC.indexOf('async function runQuery(');
+        const runQueryEnd = SQLCONN_SRC.indexOf('\n}', runQueryAt);
+        expect(runQueryAt).toBeGreaterThan(-1);
+        expect(runQueryEnd).toBeGreaterThan(runQueryAt);
+        const runQuerySrc = SQLCONN_SRC.slice(runQueryAt, runQueryEnd + 2);
+        expect(runQuerySrc).toMatch(/\.query\b/);
+        // Las dos formas en que mssql enlaza parámetros: input() explícito, sobre cualquier variable,
+        // y query o batch llamados como plantilla etiquetada, que enlazan cada valor interpolado sin
+        // que el fuente escriba input (Request#_template de mssql).
+        expect(runQuerySrc).not.toMatch(/\.input\(/);
+        expect(runQuerySrc).not.toMatch(/\.(?:query|batch)\s*`/);
     });
 
     test('Guarda 6 (CLAUDE.md §9): la sonda se requiere y se llama exactamente una vez', () => {
