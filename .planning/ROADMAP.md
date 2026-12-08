@@ -140,14 +140,14 @@ Plans:
 **Origen:** fase 3 del plan de Capstone, punto 1 (el punto 2, botón «Facturas», se descartó el 2026-12-04). Reunión del 2026-12-07: llave proveedor + folio, importador ya desarrollado, lista y probada internamente el 14-15 dic, demo con Memo el 17-18 dic.
 **Requirements:** [REQ-26-01, REQ-26-02, REQ-26-03, REQ-26-04, REQ-26-05, REQ-26-06, REQ-26-07, REQ-26-08, REQ-26-09, REQ-26-10, REQ-26-11, REQ-26-12, REQ-26-13, REQ-26-14, REQ-26-15, REQ-26-16, REQ-26-17] (detalle en `26-SPEC.md`)
 **Depends on:** Phase 24 (paginación de la descarga)
-**Plans:** 1/10 plans executed
+**Plans:** 2/10 plans executed
 
 Plans:
 **Wave 1**
 - [x] 26-01-PLAN.md — Línea base, anclas de lo nacional (seis URLs y addenda congelada) y datos reales del sandbox anonimizados; veredicto de createdFrom [wave 1]
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 26-02-PLAN.md — Interruptor FOREIGN_DOCS_ENABLED con fecha de corte obligatoria y runParamQuery (archivos críticos; su punto de control aprueba también background.js para 26-06) [wave 2]
+- [x] 26-02-PLAN.md — Interruptor FOREIGN_DOCS_ENABLED con fecha de corte obligatoria y runParamQuery (archivos críticos; su punto de control aprueba también background.js para 26-06) [wave 2]
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 26-03-PLAN.md — Listados getForeignInvoices / getForeignCreditNotes con documentTypes (CFDI por omisión) y createdFrom gobernado por constante [wave 3]
@@ -394,4 +394,4 @@ Plans:
 | 22. Botones ejecucion x tarea | v2.4      | 0/4            | Planned  | —          |
 | 23. Boton invoca importador   | v2.4      | 4/4            | Complete | 2026-09-07 |
 | 24. Paginar descarga CFDIs    | v2.4      | 4/4            | Complete | 2026-10-16 |
-| 26. Extranjeros: descarga y XML | v2.4    | 1/10 | In Progress|  |
+| 26. Extranjeros: descarga y XML | v2.4    | 2/10 | In Progress|  |
