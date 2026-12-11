@@ -357,9 +357,10 @@ function errorDeDato(code, message) {
  *
  * Los atributos se insertan en el orden de las muestras de Hortensia, y la addenda lleva los
  * mismos elementos y atributos, en el mismo orden, que la nacional (CFDI_Downloader.js), con
- * TipoProveedor FOREIGN. TipoCambio es TIPO_CAMBIO, salvo en MXN, que lleva TIPO_CAMBIO_PESOS (D-10). Todo texto pasa por xmlText y todo atributo de la addenda es texto
- * (`''` si falta). El Builder de xml2js va sin opciones, como en lo nacional: da el encabezado con
- * standalone="yes" y escapa &, < y comillas en los atributos.
+ * TipoProveedor FOREIGN. TipoCambio es TIPO_CAMBIO, salvo en MXN, que lleva TIPO_CAMBIO_PESOS
+ * (D-10). Todo texto pasa por xmlText y todo atributo de la addenda es texto (`''` si falta). El
+ * Builder de xml2js va sin opciones, como en lo nacional: da el encabezado con standalone="yes" y
+ * escapa &, < y comillas en los atributos.
  *
  * @param {object} args
  * @param {'I'|'E'} args.tipo  I para factura, E para nota de crédito
