@@ -61,10 +61,17 @@ const CAMPOS_FIJOS = deepFreeze({
     proveedor: { TipoProveedor: 'FOREIGN' },
 });
 
-// D-10: el TipoCambio del XML. Es un supuesto hasta que Hortensia confirme (8-dic) qué hace su
-// importador con él. Si decide omitirlo, este renglón pasa a null y xml2js no escribe el atributo
-// (lo fija una prueba); ese cambio lo integra 26-08.
-const TIPO_CAMBIO = '1';
+// D-10 (decisión de Hortensia del 2026-12-10): el TipoCambio del XML. Su importador no deja omitirlo,
+// y con 1 toma el documento como si fuera en pesos. Con 10, el valor que ella indicó, lo toma como
+// moneda extranjera y busca en CSCRD el tipo de cambio más reciente anterior a la fecha del
+// documento, con el tipo de cambio por omisión de GL01; por eso la Fecha va en hora de México
+// (D-11). El 10 solo marca la moneda extranjera: no es el tipo de cambio que se aplica.
+const TIPO_CAMBIO = '10';
+
+// Un documento en pesos (MXN, sin distinguir mayúsculas) lleva TipoCambio 1, que el importador toma
+// como pesos: es lo que es.
+const MONEDA_PESOS = 'MXN';
+const TIPO_CAMBIO_PESOS = '1';
 
 /**
  * `true` si año, mes y día forman una fecha que existe. Ida y vuelta con aritmética UTC sobre la
@@ -350,7 +357,7 @@ function errorDeDato(code, message) {
  *
  * Los atributos se insertan en el orden de las muestras de Hortensia, y la addenda lleva los
  * mismos elementos y atributos, en el mismo orden, que la nacional (CFDI_Downloader.js), con
- * TipoProveedor FOREIGN. Todo texto pasa por xmlText y todo atributo de la addenda es texto
+ * TipoProveedor FOREIGN. TipoCambio es TIPO_CAMBIO, salvo en MXN, que lleva TIPO_CAMBIO_PESOS (D-10). Todo texto pasa por xmlText y todo atributo de la addenda es texto
  * (`''` si falta). El Builder de xml2js va sin opciones, como en lo nacional: da el encabezado con
  * standalone="yes" y escapa &, < y comillas en los atributos.
  *
@@ -404,7 +411,7 @@ function buildForeignXml({ tipo, documento, proveedor, empresa } = {}) {
             MetodoPago: CAMPOS_FIJOS.comprobante.MetodoPago,
             Moneda: moneda,
             SubTotal: monto,
-            TipoCambio: TIPO_CAMBIO,
+            TipoCambio: moneda.toUpperCase() === MONEDA_PESOS ? TIPO_CAMBIO_PESOS : TIPO_CAMBIO,
             TipoDeComprobante: tipo,
             Total: monto,
             Version: CAMPOS_FIJOS.comprobante.Version,
