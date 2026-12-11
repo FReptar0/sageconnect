@@ -35,7 +35,7 @@
 // un XML del ensayo. Cada línea que deja en ForeignDocs.log termina en " modo=ensayo". Lo usa
 // src/scripts/foreign-docs-query.js.
 //
-// La consulta de existencia es PROVISIONAL (D-08): la sustituye la de Hortensia en 26-08.
+// La consulta de existencia (EXISTENCIA) es la que entregó Hortensia el 2026-12-10 (D-08, 26-08).
 
 const fs = require('fs');
 const path = require('path');
@@ -78,34 +78,32 @@ function congelar(objeto) {
     return Object.freeze(objeto);
 }
 
-// REQ-26-06 / D-08 / D-34: ¿ya está en Sage un documento de este proveedor con este folio? Busca en
-// CxP (APIBH, solo lotes sin error: ERRENTRY = 0, como ya lo cruza PortalPaymentController.js) y en
-// las facturas y notas de crédito de OC (POINVH1 y POCRNH1). Proveedor y folio viajan como
-// parámetros y nunca se pegan en el texto. Cada parámetro va con el tipo de su columna (VarChar para
-// char, D-34) para que SQL Server no convierta la columna y pueda usar su índice. columnas dice qué
-// columna compara cada parámetro, con su tipo y su largo.
+// REQ-26-06 / D-08 / D-34: ¿ya está en Sage un documento de este proveedor con este folio? Es la
+// consulta de Hortensia del 2026-12-10 (D-08), que sustituye al supuesto de 26-05: cuenta en CxP
+// (APIBH) los documentos del proveedor con ese número, solo de lotes sin error (ERRENTRY = 0).
+// Facturas y notas de crédito se guardan en esa misma tabla, y un mismo proveedor no repite número,
+// así que un conteo de 1 o más quiere decir que ya está. El conteo va envuelto para devolver un solo
+// renglón, existe = 1 o 0. Solo lee: es un SELECT.
 //
-// PROVISIONAL (D-08): se sustituye por la consulta de Hortensia en 26-08; tipos y largos por
-// confirmar en zcl-sql-test con foreign-docs-query.js (D-09, D-34).
+// Proveedor y folio viajan como parámetros y nunca se pegan en el texto; los valores de ejemplo de
+// la consulta original no entran al código. Cada parámetro va con el tipo de su columna (VarChar
+// para char, D-34) para que SQL Server no convierta la columna y pueda usar su índice. El folio se
+// compara tal cual, solo recortado (D-08): la consulta no normaliza mayúsculas. columnas dice qué
+// columna compara cada parámetro, con el tipo y el largo de Sage 300; el script de ensayo
+// (foreign-docs-query.js) los compara con los de la base de la empresa (D-09, 26-09).
 const EXISTENCIA = congelar({
-    sql: 'SELECT CASE WHEN EXISTS (SELECT 1 FROM APIBH WHERE IDVEND = @vendor AND IDINVC = @folio AND ERRENTRY = 0)' +
-        ' OR EXISTS (SELECT 1 FROM POINVH1 WHERE VDCODE = @vendor AND INVNUMBER = @folio)' +
-        ' OR EXISTS (SELECT 1 FROM POCRNH1 WHERE VDCODE = @vendor AND CRNNUMBER = @folio)' +
-        ' THEN 1 ELSE 0 END AS existe',
+    sql: 'SELECT CASE WHEN (SELECT COUNT(*) AS NREG FROM APIBH' +
+        ' WHERE IDVEND = @vendor AND IDINVC = @folio AND ERRENTRY = 0) > 0 THEN 1 ELSE 0 END AS existe',
     paramTipos: { vendor: 'VarChar', folio: 'VarChar' },
     columnas: [
         { tabla: 'APIBH', columna: 'IDVEND', parametro: 'vendor', tipo: 'char', largo: 12 },
         { tabla: 'APIBH', columna: 'IDINVC', parametro: 'folio', tipo: 'char', largo: 22 },
-        { tabla: 'POINVH1', columna: 'VDCODE', parametro: 'vendor', tipo: 'char', largo: 12 },
-        { tabla: 'POINVH1', columna: 'INVNUMBER', parametro: 'folio', tipo: 'char', largo: 22 },
-        { tabla: 'POCRNH1', columna: 'VDCODE', parametro: 'vendor', tipo: 'char', largo: 12 },
-        { tabla: 'POCRNH1', columna: 'CRNNUMBER', parametro: 'folio', tipo: 'char', largo: 22 },
     ],
-    provisional: true,
+    provisional: false,
 });
 
-// D-09: el folio más largo que Sage puede guardar, el menor largo de las columnas de folio de
-// EXISTENCIA (provisional, como ella). Uno más largo no se podría registrar: aviso folio-largo.
+// D-09: el folio más largo que Sage puede guardar, el largo de APIBH.IDINVC, la columna de folio de
+// EXISTENCIA. Uno más largo no se podría registrar: aviso folio-largo.
 const FOLIO_MAX_LENGTH = 22;
 
 // D-12: IdBase de la addenda. La misma consulta que lo nacional (CFDI_Downloader.js), pero con el RFC
