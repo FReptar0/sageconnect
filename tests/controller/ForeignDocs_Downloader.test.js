@@ -298,20 +298,22 @@ describe('downloadForeignDocs: «ya está en Sage» por proveedor + folio (REQ-2
         expect(resumen()).toMatchObject({ level: 'info', cuenta: { ya_en_sage: 1, escritos: 0 } });
     });
 
-    test('C-03b: revisa CxP, facturas y notas de OC; sin distinguir mayúsculas, y una fila de APIBH con error no cuenta', async () => {
-        const enCxp = makeForeignItem(1);
-        const enOc = makeForeignItem(2);
+    test('C-03b (D-08, consulta de Hortensia): solo cuenta APIBH, donde viven facturas y notas; una fila con error no cuenta, ni una que solo está en POINVH1 o POCRNH1', async () => {
+        const facturaEnCxp = makeForeignItem(1);
+        const facturaSoloEnOc = makeForeignItem(2);
         const conError = makeForeignItem(4);
-        const enNc = makeForeignItem(3, { type: 'FOREIGN_CREDIT_NOTE' });
+        const notaEnCxp = makeForeignItem(3, { type: 'FOREIGN_CREDIT_NOTE' });
+        const notaSoloEnOc = makeForeignItem(5, { type: 'FOREIGN_CREDIT_NOTE' });
         escenario({
-            facturas: [enCxp, enOc, conError],
-            notas: [enNc],
+            facturas: [facturaEnCxp, facturaSoloEnOc, conError],
+            notas: [notaEnCxp, notaSoloEnOc],
             sage: {
                 docs: [
-                    { vendor: '514-0114', folio: 'ext001' },
+                    { vendor: '514-0114', folio: 'EXT001' },
                     { vendor: '514-0114', folio: 'EXT002', tabla: 'POINVH1' },
-                    { vendor: '514-0114', folio: 'EXT003', tabla: 'POCRNH1' },
+                    { vendor: '514-0114', folio: 'EXT003' },
                     { vendor: '514-0114', folio: 'EXT004', errentry: 1 },
+                    { vendor: '514-0114', folio: 'EXT005', tabla: 'POCRNH1' },
                 ],
             },
         });
@@ -320,11 +322,23 @@ describe('downloadForeignDocs: «ya está en Sage» por proveedor + folio (REQ-2
 
         expect(r.documentos.map((d) => [d.tipo, d.folio, d.resultado])).toEqual([
             ['I', 'EXT001', 'ya-en-sage'],
-            ['I', 'EXT002', 'ya-en-sage'],
+            ['I', 'EXT002', 'escrito'],
             ['I', 'EXT004', 'escrito'],
             ['E', 'EXT003', 'ya-en-sage'],
+            ['E', 'EXT005', 'escrito'],
         ]);
-        expect(archivos()).toEqual([nombreDe(conError)]);
+        expect(archivos()).toEqual([nombreDe(facturaSoloEnOc), nombreDe(conError), nombreDe(notaSoloEnOc)].sort());
+    });
+
+    test('C-03c (D-08): proveedor y folio viajan recortados y tal cual; la consulta no los pasa a mayúsculas', async () => {
+        const item = makeForeignItem(1, { identifier: '  ext-min01 ', metadata: { provider_external_id: ' 514-0114 ' } });
+        const { db } = escenario({ facturas: [item] });
+
+        const r = await correr();
+
+        expect(db.calls.filter(esExistencia).map((c) => [c.params.vendor.value, c.params.folio.value]))
+            .toEqual([['514-0114', 'ext-min01']]);
+        expect(r.documentos[0]).toMatchObject({ folio: 'ext-min01', proveedor: '514-0114', resultado: 'escrito' });
     });
 
     test('C-04: el folio O\'NEIL-"01" viaja como parámetro VarChar contra COPDAT y no aparece en el texto del SQL', async () => {
@@ -948,10 +962,18 @@ describe('C-20: fuente del controlador (D-31, S-3, S-4, D-09, D-34)', () => {
         expect(EXISTENCIA.sql).not.toContain('${');
     });
 
-    test('C-20c: EXISTENCIA describe sus columnas, VarChar para las char, y FOLIO_MAX_LENGTH es el menor largo de folio', () => {
+    test('C-20c: EXISTENCIA es la consulta de Hortensia del 2026-12-10 (D-08), describe sus columnas, VarChar para las char, y FOLIO_MAX_LENGTH es el menor largo de folio', () => {
         const { EXISTENCIA, FOLIO_MAX_LENGTH } = controlador();
-        expect(EXISTENCIA.provisional).toBe(true);
-        expect(fuente()).toMatch(/PROVISIONAL/);
+        expect(EXISTENCIA.provisional).toBe(false);
+        expect(fuente()).not.toMatch(/PROVISIONAL/);
+        // Su conteo, envuelto para devolver un solo renglón existe (NREG >= 1 es > 0), y solo lectura (T-26-32).
+        expect(EXISTENCIA.sql).toBe('SELECT CASE WHEN (SELECT COUNT(*) AS NREG FROM APIBH' +
+            ' WHERE IDVEND = @vendor AND IDINVC = @folio AND ERRENTRY = 0) > 0 THEN 1 ELSE 0 END AS existe');
+        expect(EXISTENCIA.sql).not.toMatch(/\b(INSERT|UPDATE|DELETE|MERGE|EXEC|DROP|ALTER|TRUNCATE)\b|;/i);
+        expect(EXISTENCIA.columnas).toEqual([
+            { tabla: 'APIBH', columna: 'IDVEND', parametro: 'vendor', tipo: 'char', largo: 12 },
+            { tabla: 'APIBH', columna: 'IDINVC', parametro: 'folio', tipo: 'char', largo: 22 },
+        ]);
         expect(Object.isFrozen(EXISTENCIA)).toBe(true);
         expect(Object.isFrozen(EXISTENCIA.paramTipos)).toBe(true);
         expect(Object.isFrozen(EXISTENCIA.columnas)).toBe(true);
