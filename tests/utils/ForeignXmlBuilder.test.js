@@ -16,7 +16,10 @@ const { addendaNames } = require('../helpers/cfdiDownloaderHarness');
  *   - REQ-26-09 / D-14: Folio, Moneda, montos con dos decimales, Emisor, Receptor y Descripcion
  *     salen del portal y de la empresa; un total o una moneda inválidos lanzan con su code (M-3,
  *     D-16), nunca sale NaN; el texto queda escapado y sin los caracteres que XML 1.0 no admite.
- *   - D-10: TipoCambio sale de TIPO_CAMBIO = '1'; si pasa a null, xml2js omite el atributo.
+ *   - D-10 (decisión de Hortensia del 2026-12-10): TipoCambio es TIPO_CAMBIO = '10' en moneda
+ *     extranjera, para que el importador busque el tipo de cambio del día anterior, y '1' en un
+ *     documento en MXN, que el importador toma como pesos. Es el único atributo que difiere de las
+ *     muestras, que traen "1".
  *   - REQ-26-11 / D-13: la addenda tiene los mismos elementos y atributos, en el mismo orden, que
  *     la nacional, comparada contra el fuente de src/controller/CFDI_Downloader.js y contra el XML
  *     nacional congelado en 26-01; TipoProveedor es FOREIGN y el banco es bank_name || bank,
@@ -189,9 +192,11 @@ const CAMPOS_FIJOS_COMPARADOS = [
 ];
 
 // Variables del portal y de la empresa que, con los datos de hoy, también coinciden con las muestras.
+// TipoCambio no está: las muestras traen "1" y lo decidido el 2026-12-10 es "10" en moneda extranjera
+// (D-10); lo fijan aparte B-01, B-02 y B-11.
 const VARIABLES_COMPARADAS = [
     ['comprobante', 'Folio'], ['comprobante', 'Moneda'], ['comprobante', 'SubTotal'],
-    ['comprobante', 'Total'], ['comprobante', 'Fecha'], ['comprobante', 'TipoCambio'],
+    ['comprobante', 'Total'], ['comprobante', 'Fecha'],
     ['comprobante', 'TipoDeComprobante'], ['receptor', 'Nombre'], ['receptor', 'Rfc'],
     ['emisor', 'Nombre'], ['concepto', 'ValorUnitario'], ['concepto', 'Importe'],
     ['trasladoConcepto', 'Base'], ['trasladoGlobal', 'Base'],
@@ -213,6 +218,11 @@ describe('B-01 EXT004 contra la muestra de Hortensia', () => {
     test('mismos elementos y atributos, en el mismo orden, que la muestra', () => {
         expect(esqueleto(construir(ext004()))).toEqual(esqueleto(EXT004_XML));
     });
+
+    test('TipoCambio es "10" y no el "1" de la muestra: EXT004 es en USD (D-10, decisión del 2026-12-10)', () => {
+        expect(nodos(EXT004_XML).comprobante.TipoCambio).toBe('1');
+        expect(nodos(construir(ext004())).comprobante.TipoCambio).toBe('10');
+    });
 });
 
 describe('B-02 NCEXT001 (tipo E) contra su muestra', () => {
@@ -231,6 +241,11 @@ describe('B-02 NCEXT001 (tipo E) contra su muestra', () => {
     test('la Descripcion sale del portal, no de la muestra', () => {
         const nota = ncext001();
         expect(nodos(construir(nota, { tipo: 'E' })).concepto.Descripcion).toBe(nota.description);
+    });
+
+    test('TipoCambio es "10" también en la nota de crédito en USD (D-10)', () => {
+        expect(nodos(NCEXT001_XML).comprobante.TipoCambio).toBe('1');
+        expect(nodos(construir(ncext001(), { tipo: 'E' })).comprobante.TipoCambio).toBe('10');
     });
 });
 
@@ -486,10 +501,10 @@ describe('B-10 contacto, domicilio y términos', () => {
     });
 });
 
-describe('B-11 TipoCambio (D-10)', () => {
-    test('B-11a TIPO_CAMBIO vale "1" y es el TipoCambio del XML', () => {
+describe('B-11 TipoCambio (D-10, decisión de Hortensia del 2026-12-10)', () => {
+    test('B-11a TIPO_CAMBIO vale "10" y es el TipoCambio del XML en moneda extranjera', () => {
         const { TIPO_CAMBIO } = loadBuilder();
-        expect(TIPO_CAMBIO).toBe('1');
+        expect(TIPO_CAMBIO).toBe('10');
         expect(nodos(construir(ext004())).comprobante.TipoCambio).toBe(TIPO_CAMBIO);
     });
 
@@ -497,6 +512,20 @@ describe('B-11 TipoCambio (D-10)', () => {
         const xml = new Builder().buildObject({ a: { $: { x: null, y: '' } } });
         expect(xml).not.toContain('x=');
         expect(xml).toContain('y=""');
+    });
+
+    test.each([['CAD'], ['EUR'], ['CLP']])('B-11c un documento en %s también lleva TipoCambio "10"', (moneda) => {
+        const documento = ext004();
+        documento.currency = moneda;
+        expect(nodos(construir(documento)).comprobante.TipoCambio).toBe('10');
+    });
+
+    test.each([['MXN', 'MXN'], ['mxn', 'mxn'], [' MXN ', 'MXN']])('B-11d un documento en %p lleva TipoCambio "1": el importador lo toma como pesos', (moneda, escrita) => {
+        const documento = ext004();
+        documento.currency = moneda;
+        const n = nodos(construir(documento));
+        expect(n.comprobante.Moneda).toBe(escrita);
+        expect(n.comprobante.TipoCambio).toBe('1');
     });
 });
 
